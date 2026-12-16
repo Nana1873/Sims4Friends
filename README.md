@@ -8,7 +8,8 @@ others play along in the host's world. Unofficial, without accounts and without 
 - One program for everybody: `sims4friends.exe`. The mod for the game is inside it.
 - Everybody needs their own copy of the game. Game files are never changed or copied; only Steam or the EA App updates
   the game.
-- Private addresses only. Sims4Friends never connects over the open internet.
+- Playing uses private addresses only, never the open internet. Only the search for a new version asks GitHub at the
+  start; you can switch it off under **Settings**.
 
 > **Playing together is still being built.** Talking, menus, time, money, movement and travelling together have worked with
 > three players. Buy mode for players is new and has only been tested with simulated players. Not for players yet: building
@@ -23,7 +24,7 @@ with `--language en` or `--language de`. The texts in the game follow the launch
 - The same zip of Sims4Friends for everybody, unpacked into a folder of its own (not into the Mods folder).
 - All PCs in one network: at home, or connected by a tunnel such as WireGuard.
 
-The program is not signed, so Windows may warn at the first start. Only use a zip from the releases of this project, or
+The program has no paid Windows certificate, so Windows may warn at the first start. Only use a zip from the releases of this project, or
 build it yourself (see below). When the firewall asks, allow private networks.
 
 ## How it works
@@ -41,8 +42,14 @@ build it yourself (see below). When the firewall asks, allow private networks.
 2. Wait until the host admits you. The rest happens by itself: same version, mod and save.
 3. When the host starts, your game opens too and loads the household.
 
-If Steam asks something at the start, click "Continue". The host's game stays paused until everybody is in the world. If the
-connection drops, Sims4Friends reconnects by itself.
+If Steam asks something at the start, click "Continue". The host's game stays paused until everybody is in the world.
+
+**If something breaks off during the round**
+
+- The connection drops, the game still runs: Sims4Friends reconnects by itself and the host's game waits. What happened in
+  between can be missing in that player's game; a message in the game says so. Then load anew together.
+- Loading anew together, also when somebody's game has closed: the host saves and quits the game, the others quit without
+  saving. Once all games are closed, everybody gets the newest save, and the host clicks **Start game** again.
 
 ## Good to know
 
@@ -52,6 +59,8 @@ connection drops, Sims4Friends reconnects by itself.
   round, the new state is handed out by itself.
 - **Game update:** If somebody has an older version, Sims4Friends asks, backs up the saves and starts the update in
   Steam or the EA App.
+- **New version of Sims4Friends:** It is shown at the top of the window and only installed when you click it. Only versions
+  signed by the project are accepted. The host updates first.
 - **Different version of Sims4Friends:** The player takes over the host's version after being asked.
 - **Mods:** Differences are shown. “Copy missing mods from the host” takes them over;
   replaced files are then in `Sims4Friends_Mod-Backups`. Only switch this on for a host you trust.

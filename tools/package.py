@@ -121,6 +121,9 @@ def main():
         for name in sorted(os.listdir(extra)):
             out.write(os.path.join(extra, name), "Sims4Friends/" + name)
     print(target)
+    with open(os.path.join(ROOT, "crates", "sims4friends", "release-keys.txt"), encoding="utf-8") as handle:
+        if not [line for line in handle if line.strip() and not line.startswith("#")]:
+            print("No key in release-keys.txt: this version never looks for updates (python tools/signing.py new)")
 
 
 if __name__ == "__main__":

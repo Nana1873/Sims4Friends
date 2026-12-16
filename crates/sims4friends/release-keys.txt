@@ -1,0 +1,4 @@
+# Public keys of the releases (Ed25519, 64 hex digits), one per line.
+# The launcher only installs updates signed with one of them; without a key it
+# does not look for updates. A new one: python tools/signing.py new
+11088855003b02f2583e4dee1f5e6808a65b39808de04dd9fbb85f6e14207474

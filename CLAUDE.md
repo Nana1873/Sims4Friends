@@ -21,8 +21,11 @@ Multiplayer for The Sims 4 on the LAN only, also over WireGuard: 1 host, up to 8
 - Every zip that players get has a version of its own: raise `version` in `Cargo.toml`, then `python tools/package.py`. It
   builds by itself, without this PC's paths in the exe, and writes `dist/Sims4Friends-<version>.zip` (exe, `LICENSE`,
   the licenses of the libraries and `tools/package/`). Never hand out an exe you built yourself.
-- Add a section for the version at the top of `CHANGELOG.md`: briefly, what is new for players and what is known not to
-  work. Then tag `v<version>` and make a GitHub release with the zip and that section as its text.
+- Before that, add a section for the version at the top of `CHANGELOG.md`: briefly, what is new for players and what is
+  known not to work. The same in German in `CHANGELOG.de.md`, which the launcher shows with the update.
+- Then the owner of the key runs `python tools/signing.py sign` (asks for the password; never ask for it or write it
+  down). Tag `v<version>` and make a GitHub release with the zip, `update.json`, `update.sig` and that section as its
+  text. Without the two files the launchers out there do not see the release.
 - Whether launcher and mod are the same for everybody is checked by the lobby through checksums, not the version number.
   The number is for people and logs.
 - Logs and recordings of test runs belong in `test-runs/` (not in the repository).
@@ -35,7 +38,8 @@ Multiplayer for The Sims 4 on the LAN only, also over WireGuard: 1 host, up to 8
   public. The launcher recognises other mods by file name only, moves them aside and never copies them.
 - Never change game files, copy them between players or put them in the repository, not even in parts. Updates are only
   triggered through Steam / EA App. Copy protection and the start through Steam stay untouched.
-- Private and tunnel addresses only, no relay, no accounts.
+- Private and tunnel addresses only, no relay, no accounts. The one exception: the search for updates on GitHub
+  (`crates/sims4friends/src/update`).
 - The launcher starts the game through Steam only and never clicks away a question from Steam itself.
 - Everything in the repository is in English: documents, code, comments, file names, commit messages, log lines. Texts
   players see are written in English in the code and need a German translation: launcher `t!("…", name = …)` with an entry

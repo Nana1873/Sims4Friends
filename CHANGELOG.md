@@ -3,6 +3,15 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.5.2 – 2026-12-16
+
+All players need the same zip.
+
+### New
+- Sims4Friends looks for a new version on GitHub at the start and shows it at the top of the window. Only when you click
+  “Update and restart” is it downloaded and installed; only versions signed by the project are accepted. You can switch
+  the search off in the settings. Version 0.5.1 cannot do this yet, so this version has to be downloaded by hand once more.
+
 ## 0.5.1 – 2026-12-16
 
 All players need the same zip.

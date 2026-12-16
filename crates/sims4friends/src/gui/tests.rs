@@ -485,6 +485,13 @@ fn german_window() {
     desk.steps();
     assert!(desk.shows("Lobby öffnen") && desk.shows("Spiel gefunden"));
     desk.picture("start-host");
+    desk.harness.state_mut().update = Some(crate::update::Release::example("0.9.0", "New"));
+    desk.steps();
+    desk.click("Neue Version 0.9.0");
+    assert!(desk.shows("DE New") && desk.shows("Aktualisieren und neu starten"));
+    desk.picture("new-version");
+    desk.click("Abbrechen");
+    desk.harness.state_mut().update = None;
     desk.click("Beitreten");
     desk.click("Dana");
     assert!(desk.shows("Dana hat eine neuere Version"));
@@ -521,4 +528,49 @@ fn german_window() {
     desk.harness.state_mut().open_settings();
     desk.steps();
     desk.picture("settings");
+}
+
+#[test]
+fn a_new_version_is_offered_outside_a_session() {
+    let mut desk = Desk::new(|g| g.update = Some(crate::update::Release::example("0.9.0", "New\n- Building for players.")));
+    desk.picture("new-version-hint");
+    desk.click("New version 0.9.0");
+    assert!(desk.shows("Update and restart") && desk.shows("New\n- Building for players."));
+    desk.picture("new-version");
+    desk.click("Cancel");
+    assert!(desk.gui().dialog.is_none() && desk.gui().installing.is_none() && desk.shows("New version 0.9.0"));
+
+    // While it is fetched nothing else starts, and the program waits for it to end.
+    let g = desk.harness.state_mut();
+    g.installing = Some(Arc::default());
+    g.installing.as_ref().unwrap().done.store(1_000_000, std::sync::atomic::Ordering::Relaxed);
+    g.dialog = Some(Dialog::Update);
+    assert!(!g.can_host());
+    desk.steps();
+    desk.picture("new-version-download");
+    desk.click("Cancel");
+    assert!(desk.gui().installing.as_ref().unwrap().stop.load(std::sync::atomic::Ordering::Relaxed));
+    desk.harness.state_mut().leave(true);
+    desk.harness.state_mut().update();
+    assert!(!desk.gui().may_close);
+
+    // Nothing about it in a lobby.
+    let g = desk.harness.state_mut();
+    (g.installing, g.dialog, g.quit) = (None, None, None);
+    g.session = Some(session(Role::Host, 0, lobby(false, [Ready; 3])));
+    desk.steps();
+    assert!(!desk.shows("New version 0.9.0"));
+}
+
+#[test]
+fn the_search_for_updates_can_be_switched_off() {
+    let mut desk = Desk::new(|g| {
+        g.update = Some(crate::update::Release::example("0.9.0", "New"));
+        g.open_settings();
+    });
+    let text = "Look for new versions on GitHub at the start";
+    desk.harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, text).click();
+    desk.steps();
+    desk.click("Save settings");
+    assert!(desk.gui().cfg.no_update_search && desk.gui().update.is_none());
 }

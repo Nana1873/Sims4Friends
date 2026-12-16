@@ -24,6 +24,8 @@ pub struct Config {
     pub user_dir: String,
     /// `en` or `de`; empty means the language of the system.
     pub language: String,
+    /// Do not look for a newer version at the start.
+    pub no_update_search: bool,
 }
 
 fn candidates() -> Vec<PathBuf> {

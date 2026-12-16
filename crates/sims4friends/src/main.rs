@@ -21,6 +21,7 @@ mod sharelog;
 mod starts;
 mod system;
 mod ui;
+mod update;
 
 use app::{App, Globals};
 use clap::{ArgAction, Args, CommandFactory, FromArgMatches, Parser, Subcommand};

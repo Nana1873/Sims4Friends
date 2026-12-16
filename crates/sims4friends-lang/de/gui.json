@@ -180,5 +180,13 @@
   "rule in place": "Regel vorhanden",
   "Game is running": "Spiel läuft",
   "Changes take effect after a restart": "Änderungen wirken erst nach einem Neustart",
-  "The window could not be opened ({error}).\n\nIt works in the console with: sims4friends console": "Das Fenster konnte nicht geöffnet werden ({error}).\n\nIn der Konsole geht es mit: sims4friends konsole"
+  "The window could not be opened ({error}).\n\nIt works in the console with: sims4friends console": "Das Fenster konnte nicht geöffnet werden ({error}).\n\nIn der Konsole geht es mit: sims4friends konsole",
+  "New version {version}": "Neue Version {version}",
+  "Look for new versions on GitHub at the start": "Beim Start auf GitHub nach neuen Versionen suchen",
+  "Starting the new version": "Die neue Version startet",
+  "Update and restart": "Aktualisieren und neu starten",
+  "The update did not work": "Das Update hat nicht geklappt",
+  "The new version could not be downloaded": "Die neue Version konnte nicht geladen werden",
+  "The download is incomplete or was changed. Nothing was replaced.": "Der Download ist unvollständig oder wurde verändert. Es wurde nichts ersetzt.",
+  "Could not write {path}": "{path} konnte nicht geschrieben werden"
 }

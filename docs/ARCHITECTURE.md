@@ -1,7 +1,7 @@
 # Sims4Friends – architecture
 
-Sims4Friends is an independent LAN multiplayer solution for The Sims 4, written from scratch. No account, no internet
-service, no relay: one player hosts, up to 8 others connect directly by IP (LAN or WireGuard).
+Sims4Friends is an independent LAN multiplayer solution for The Sims 4, written from scratch. No account, no server on
+the internet, no relay: one player hosts, up to 8 others connect directly by IP (LAN or WireGuard).
 
 **Not negotiable**
 
@@ -11,6 +11,7 @@ service, no relay: one player hosts, up to 8 others connect directly by IP (LAN 
 - Game files are never changed and never copied between players. Only Steam or the EA App carries out a game update;
   Sims4Friends just triggers it and waits.
 - Connections only from/to private addresses (RFC1918, CGNAT 100.64/10, link-local, loopback, IPv6 ULA/link-local).
+  The one exception is the search for a new version (see “Updates from GitHub”).
 - Tests never write to the real Documents/Mods folder or the game installation, start neither the game nor Steam and
   change no firewall. Everything goes through temporary directories.
 
@@ -259,6 +260,22 @@ the end of the round and only starts when its old game has closed completely.
 
 Pauses: The mod drops windows of the host player (`clock.*` with the handle of a window, `rules.is_modal_pause`) at the
 host while a player is ready, as it always does at the player. The pause button stays.
+
+## Updates from GitHub
+
+`crates/sims4friends/src/update`; nothing else in the launcher uses the internet.
+
+- At the start the window asks GitHub's list of releases for a newer version (pre-releases too, drafts not). Switched off in
+  the settings (`no_update_search`), without internet or without a key in `release-keys.txt` nothing happens.
+- A release that the launcher accepts has `update.json` (version, sizes, SHA-256 of zip and exe, the section of the
+  changelog in English and German) and `update.sig`, its Ed25519 signature. Both come from `tools/signing.py`; the private key lies outside the
+  repository. The signed version has to be the one of the release, so nobody can offer an old release as a new one.
+- It is only offered outside a session and only installed after a click: the same zip that players download is fetched and
+  checked, its exe replaces the running one (`selfupdate`) and goes on in the window. If it ends at once, the old one comes
+  back.
+- The fetching is done by WinHTTP (certificates and proxy of Windows).
+- To try it: a debug build takes a test server and key from `SIMS4FRIENDS_TEST_UPDATES` (`<address> <public key>`; it asks
+  for `<address>/list` and `<address>/files/v<version>/<name>`). Release builds do not have that.
 
 ## Buy mode
 

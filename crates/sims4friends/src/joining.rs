@@ -1186,7 +1186,7 @@ fn sync_save(app: &App, session: &client::Session, want: &SaveRef, imported: &Ha
 }
 
 /// Whether a program just started is still running after a moment.
-fn stays(child: &mut std::process::Child) -> bool {
+pub fn stays(child: &mut std::process::Child) -> bool {
     for _ in 0..15 {
         std::thread::sleep(Duration::from_millis(100));
         if !matches!(child.try_wait(), Ok(None)) {

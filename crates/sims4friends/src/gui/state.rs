@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::hosting::{self, HostArgs};
 use crate::joining::{self, JoinArgs};
 use crate::ui::{self, Event, ModNews, Question};
+use crate::update::{self, Place, Release};
 use crate::{discover, lobby, play};
 use sims4friends_doctor::saves::{self, SaveInfo};
 use sims4friends_doctor::{savename, Finding, Fix};
@@ -14,6 +15,7 @@ use sims4friends_net::discovery::Found;
 use sims4friends_proto::{Lobby, LobbyPlayer, PlayerState, Role, DEFAULT_PORT, HOST_PEER};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -42,6 +44,8 @@ pub enum Folder {
 pub enum Dialog {
     Settings(SettingsDraft),
     Checks,
+    /// The newer version: what is new, and installing it.
+    Update,
     /// Leave the running session (and, with `true`, the program)?
     Leave { quit: bool },
     /// Something went wrong: title, text.
@@ -54,6 +58,7 @@ pub struct SettingsDraft {
     pub language: Language,
     pub game_dir: String,
     pub user_dir: String,
+    pub update_search: bool,
     /// Both folders as the form was opened; only changed ones are kept.
     opened: (String, String),
 }
@@ -64,6 +69,16 @@ enum Done {
     Checked(Vec<Finding>),
     Fixed(Vec<String>, Vec<Finding>),
     Folder(Folder, PathBuf),
+    Update(Release),
+    /// The new version runs (true), or the player stopped it (false).
+    Installed(Result<bool, String>),
+}
+
+/// A new version being fetched.
+#[derive(Default)]
+pub struct Installing {
+    pub done: AtomicU64,
+    pub stop: AtomicBool,
 }
 
 /// A running host or join session.
@@ -194,6 +209,9 @@ pub struct Gui {
     last_check: Option<Instant>,
     /// What the last "fix all" could not do or only asked for.
     pub fix_notes: Vec<String>,
+    /// A newer version of this program.
+    pub update: Option<Release>,
+    pub installing: Option<Arc<Installing>>,
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
     /// Counts the questions, to tell one from the next.
@@ -249,6 +267,8 @@ impl Gui {
             fixing: false,
             last_check: None,
             fix_notes: Vec::new(),
+            update: None,
+            installing: None,
             dialog: None,
             question: None,
             question_no: 0,
@@ -326,6 +346,16 @@ impl Gui {
                     self.fix_notes = notes;
                     self.findings = Some(findings);
                 }
+                Done::Update(release) => self.update = Some(release),
+                Done::Installed(result) => {
+                    self.installing = None;
+                    self.dialog = None;
+                    match result {
+                        Ok(true) => self.hand_over(),
+                        Ok(false) => {}
+                        Err(text) => self.dialog = Some(Dialog::Message(t!("The update did not work"), text)),
+                    }
+                }
                 Done::Folder(which, path) => {
                     if let Some(Dialog::Settings(draft)) = &mut self.dialog {
                         let path = path.display().to_string();
@@ -341,7 +371,7 @@ impl Gui {
             self.session_ended();
         }
         if self.session.is_none() {
-            if self.quit.is_some() && !self.fixing {
+            if self.quit.is_some() && !self.fixing && self.installing.is_none() {
                 self.may_close = true;
             }
             let due = |last: Option<Instant>, every: Duration| last.is_none_or(|t| t.elapsed() >= every);
@@ -375,12 +405,7 @@ impl Gui {
                 self.question = Some(q);
                 self.question_no += 1;
             }
-            Event::Replaced => {
-                // The new window has the settings now.
-                self.replaced = true;
-                self.quit = Some(Instant::now());
-                ui::request_stop();
-            }
+            Event::Replaced => self.hand_over(),
             event => {
                 let Some(s) = &mut self.session else { return };
                 match event {
@@ -426,6 +451,13 @@ impl Gui {
         }
     }
 
+    /// Another launcher has taken over and has the settings now.
+    fn hand_over(&mut self) {
+        self.replaced = true;
+        self.quit = Some(Instant::now());
+        ui::request_stop();
+    }
+
     fn note_line(&mut self, text: String) {
         self.log.push(text);
         if self.log.len() > LOG_LINES {
@@ -448,13 +480,14 @@ impl Gui {
     }
 
     pub fn can_host(&self) -> bool {
-        self.app.is_ok() && self.session.is_none() && !self.fixing
+        self.app.is_ok() && self.session.is_none() && !self.fixing && self.installing.is_none()
     }
 
     pub fn can_join(&self) -> bool {
         self.app.is_ok()
             && self.session.is_none()
             && !self.fixing
+            && self.installing.is_none()
             && !self.cfg.join_addr.trim().is_empty()
     }
 
@@ -567,6 +600,7 @@ impl Gui {
         if quit {
             self.save_config();
             self.quit.get_or_insert_with(Instant::now);
+            self.stop_installing();
         }
         if let Some(s) = &mut self.session {
             s.leaving = true;
@@ -600,6 +634,7 @@ impl Gui {
             opened: (game.clone(), user.clone()),
             game_dir: game,
             user_dir: user,
+            update_search: !self.cfg.no_update_search,
         }));
     }
 
@@ -619,6 +654,11 @@ impl Gui {
     pub fn save_settings(&mut self) {
         let Some(Dialog::Settings(draft)) = self.dialog.take() else { return };
         self.cfg.name = clean_name(&draft.name);
+        if self.cfg.no_update_search == draft.update_search {
+            self.cfg.no_update_search = !draft.update_search;
+            self.update = None;
+            self.look_for_update();
+        }
         if draft.language != sims4friends_lang::current() {
             self.cfg.language = draft.language.code().into();
             sims4friends_lang::set(draft.language);
@@ -728,6 +768,58 @@ impl Gui {
             }
             Some(Done::Fixed(notes, sims4friends_doctor::diagnose(&app.install, &ctx)))
         });
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    /// Looks for a newer version. Nothing is shown if that does not work, for
+    /// example without internet.
+    pub fn look_for_update(&self) {
+        let sandbox = crate::system::LauncherSystem::from_env().is_sandbox();
+        if sandbox || self.cfg.no_update_search || self.session.is_some() {
+            return;
+        }
+        let Some(place) = Place::of_project() else { return };
+        self.background(move || match place.newer_than(env!("CARGO_PKG_VERSION")) {
+            Ok(release) => release.map(Done::Update),
+            Err(e) => {
+                log::info!("no look for updates: {e:#}");
+                None
+            }
+        });
+    }
+
+    /// The player wants the new version: fetches it, puts it in place of this
+    /// program and starts it.
+    pub fn install_update(&mut self) {
+        let Some(release) = self.update.clone().filter(|_| self.session.is_none() && !self.fixing && self.installing.is_none()) else {
+            return;
+        };
+        let (Some(place), Ok(exe)) = (Place::of_project(), std::env::current_exe()) else { return };
+        self.save_config();
+        let state = Arc::new(Installing::default());
+        self.installing = Some(state.clone());
+        let mut args = self.globals.to_args();
+        args.push("gui".into());
+        let wake = self.wake.clone();
+        self.background(move || {
+            let fetched = place.fetch(&release, &mut |n| {
+                state.done.store(n, Ordering::Relaxed);
+                wake();
+                !state.stop.load(Ordering::Relaxed)
+            });
+            let result = fetched.and_then(|program| match program {
+                Some(program) => update::install(&exe, &release, &program, &args).map(|()| true),
+                None => Ok(false),
+            });
+            Some(Done::Installed(result.map_err(|e| format!("{e:#}"))))
+        });
+    }
+
+    pub fn stop_installing(&self) {
+        if let Some(i) = &self.installing {
+            i.stop.store(true, Ordering::Relaxed);
+        }
     }
 
     /// The version of the game here; empty while unknown.

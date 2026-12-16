@@ -50,7 +50,7 @@ struct Shell {
 impl eframe::App for Shell {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.gui.update();
-        if ctx.input(|i| i.viewport().close_requested()) && !self.gui.may_close && (self.gui.session.is_some() || self.gui.fixing) {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.gui.may_close && (self.gui.session.is_some() || self.gui.fixing || self.gui.installing.is_some()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.gui.ask_to_leave(true);
         }
@@ -123,6 +123,7 @@ pub fn run(globals: Globals, rejoin: bool) -> anyhow::Result<i32> {
             if rejoin && gui.can_join() {
                 gui.join();
             }
+            gui.look_for_update();
             Ok(Box::new(Shell { gui, title: String::new(), called: false }))
         }),
     );

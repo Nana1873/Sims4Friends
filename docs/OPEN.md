@@ -35,7 +35,8 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | `bb.`/`build_buy.` commands and Create a Sim blocked for players | ❌ | ❌ | |
 | New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
 | Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
-| Launcher: self-update, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
+| Launcher: update from GitHub | 🟡 | ❌ | with a test server on this PC; not with two real releases |
+| Launcher: update from the host, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
 | Windows 10 | ❌ | ✅ | a player with the LTSC edition |
 | Linux | ❌ | ❌ | |
 | Long sessions | ❌ | ❌ | |
@@ -118,12 +119,9 @@ In this order. After a test also change the table above.
 
 ## After that, in this order
 
-First after the public release: **updates from GitHub.** At the start the launcher looks for a newer release (without
-internet nothing happens) and shows a hint with that version's section of the changelog and a button; never unasked, never
-during a round, and it can be switched off in the settings. The program is replaced the way it is when it comes from the host
-(`selfupdate`). Every release is signed with a key that only the owner of the project has, and the launcher accepts nothing
-else: the checksum on GitHub does not help if the account is taken over. README and ARCHITECTURE then have to say that only
-the search for updates uses the internet; playing stays on private addresses.
+First: **a complete copy of the host's world after a lost connection**, as after travelling. So far the player only gets
+the inventory, the Sim bar and open questions again and both are told to load anew together. The copy exists
+(`HostCtl._copy`), but only behind a loading screen; without one it would have to go into the running game.
 
 No hangs → buy mode: the open points from 3. → comparing mods in the lobby → architecture build mode.
 Details in `SYNC_REQUIREMENTS.md`.
@@ -165,4 +163,5 @@ Ideas for these (from open source mods, nothing built yet):
 - Version 0.4 and older (S4Together) do not find the renamed settings, backups and mods that were moved aside. Whoever
   goes back to one has to rename them by hand.
 - EA App: The launcher does not start the game there, it only says what to do.
+- An update from GitHub replaces only the exe, not the texts next to it (`THIRD-PARTY.txt`, `LICENSE.txt`).
 - If the self-update breaks off at the wrong moment, the exe is left as `sims4friends.exe.old`; rename it back by hand.

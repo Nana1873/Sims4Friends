@@ -97,6 +97,13 @@ fn start_view(gui: &mut Gui, ctx: &Context) {
                 if ui.add(egui::Button::new(theme::muted(ts!("Settings"))).frame(false)).clicked() {
                     gui.open_settings();
                 }
+                if let Some(new) = &gui.update {
+                    ui.add_space(10.0);
+                    let text = RichText::new(t!("New version {version}", version = &new.version)).color(GOOD);
+                    if ui.add(egui::Button::new(text).frame(false)).clicked() {
+                        gui.dialog = Some(Dialog::Update);
+                    }
+                }
             });
         });
         ui.painter().hline(ui.max_rect().x_range(), ui.min_rect().bottom(), Stroke::new(1.0, LINE));
@@ -633,6 +640,7 @@ fn dialogs(gui: &mut Gui, ctx: &Context) {
     match &gui.dialog {
         Some(Dialog::Settings(_)) => settings(gui, ctx),
         Some(Dialog::Checks) => checks_dialog(gui, ctx),
+        Some(Dialog::Update) => update_dialog(gui, ctx),
         Some(Dialog::Message(head, text)) => {
             let (head, text, no_game) = (head.clone(), text.clone(), gui.app.is_err());
             let (mut close, mut open) = (false, false);
@@ -792,6 +800,9 @@ fn settings(gui: &mut Gui, ctx: &Context) {
             for l in Language::ALL {
                 ui.radio_value(&mut draft.language, l, l.name());
             }
+            right(ui, |ui| {
+                ui.checkbox(&mut draft.update_search, ts!("Look for new versions on GitHub at the start"));
+            });
         });
         ui.add_space(6.0);
         let game = std::path::PathBuf::from(draft.game_dir.trim());
@@ -874,6 +885,41 @@ fn settings(gui: &mut Gui, ctx: &Context) {
                 log::warn!("{url} could not be opened: {e}");
             }
         }
+        None => {}
+    }
+}
+
+fn update_dialog(gui: &mut Gui, ctx: &Context) {
+    let Some(new) = gui.update.clone() else { return };
+    let size = new.zip_size;
+    let head = t!("New version {version}", version = &new.version);
+    if let Some(state) = &gui.installing {
+        let done = state.done.load(std::sync::atomic::Ordering::Relaxed);
+        let mut stop = false;
+        // Stays until it is done: a click next to it means nothing.
+        modal(ctx, "installing", 600.0, |ui| {
+            heading(ui, &head);
+            let text = match done < size {
+                true => t!("{n} of {all}", n = size_text(done), all = size_text(size)),
+                false => t!("Starting the new version"),
+            };
+            ui.label(theme::muted(text));
+            let bar = egui::ProgressBar::new(done as f32 / size.max(1) as f32);
+            ui.add(bar.desired_height(8.0).fill(theme::PROGRESS));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                right(ui, |ui| stop = done < size && theme::button(ui, ts!("Cancel")).clicked());
+            });
+        });
+        if stop {
+            gui.stop_installing();
+        }
+        return;
+    }
+    let answer = yes_no(ctx, "new-version", &head, ts!("Update and restart"), |ui| long_text(ui, new.news()));
+    match answer {
+        Some(true) => gui.install_update(),
+        Some(false) => gui.dialog = None,
         None => {}
     }
 }
