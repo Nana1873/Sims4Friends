@@ -66,5 +66,6 @@
   "Wrong room code.": "Falscher Raumcode.",
   "game version unknown": "Spielversion unbekannt",
   "the installed Sims4Friends mod differs": "die installierte Sims4Friends-Mod unterscheidet sich",
-  "unknown difference": "unbekannter Unterschied"
+  "unknown difference": "unbekannter Unterschied",
+  "The connection was lost during the round. Please close the game without saving; everybody loads anew, then you get back in with the newest save.": "Die Verbindung ist während der Runde abgebrochen. Bitte das Spiel ohne Speichern beenden; alle laden neu, danach kommst du mit dem neuesten Spielstand wieder rein."
 }

@@ -2086,6 +2086,18 @@ class LagLogTest(HostCase):
         self.link.game(0, proto.CH_STREAM, wire.encode_batch(2, [(VIEW, b"c")]))
         self.fake.tick()
         self.assertEqual(self.logged("nothing came"), ["Player: nothing came from the host for 5.0 s"])
+        # The host announced that it saves: the next pause is no fault.
+        self.link.control(0, "saving")
+        self.fake.tick()
+        self.now += 4
+        self.link.game(0, proto.CH_STREAM, wire.encode_batch(3, [(VIEW, b"d")]))
+        self.fake.tick()
+        self.now += 4
+        self.link.game(0, proto.CH_STREAM, wire.encode_batch(4, [(VIEW, b"e")]))
+        self.fake.tick()
+        self.assertEqual(self.logged("nothing came"), ["Player: nothing came from the host for 5.0 s",
+                                                       "Player: the host saved, nothing came for 4.0 s",
+                                                       "Player: nothing came from the host for 4.0 s"])
 
     def test_a_player_logs_falling_behind_and_catching_up(self):
         self.link.session("client", 2, self.PEERS)
@@ -2134,6 +2146,7 @@ class LagLogTest(HostCase):
         self.fake.tick()
         self.assertEqual(self.logged("is saving") + self.logged("Saving done"),
                          ["The game is saving (the simulation stands still meanwhile)", "Saving done after 4.0 s"])
+        self.assertEqual([p for p, _m in self.link.controls(kind="saving")], [proto.BROADCAST_PEER])
 
     def test_a_player_logs_how_long_a_menu_took(self):
         self.link.session("client", 2, self.PEERS)

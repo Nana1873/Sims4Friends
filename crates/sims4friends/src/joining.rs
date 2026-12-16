@@ -1165,23 +1165,23 @@ fn sync_save(app: &App, session: &client::Session, want: &SaveRef, imported: &Ha
             slot = &info.slot
         ));
     }
+    if !imported.removed.is_empty() {
+        let files = imported.removed.iter().map(|s| format!("{s}.save")).collect::<Vec<_>>().join(", ");
+        say(t!("  Older, unchanged copies from the host were removed: {files}.", files));
+    }
     if !imported.superseded.is_empty() {
         let files = imported.superseded.iter().map(|s| format!("{s}.save")).collect::<Vec<_>>().join(", ");
-        say(if game_running {
-            t!(
-                "  Older, unchanged copies from the host are still in: {files}. They are out of date and can be deleted in the game \
-                 under “{button}” (while the game runs, Sims4Friends replaces nothing in the folder “saves”).",
-                button = sims4friends_lang::in_game(play::LOAD),
-                files
-            )
+        if game_running {
+            // Removed with the next save from the host while the game is closed: nothing to do for the player.
+            log::debug!("out of date copies from the host, removed later: {files}");
         } else {
-            t!(
+            say(t!(
                 "  Older, unchanged copies from the host are still in: {files}. They are out of date and can be deleted in the game \
                  under “{button}”.",
                 button = sims4friends_lang::in_game(play::LOAD),
                 files
-            )
-        });
+            ));
+        }
     }
     Ok(Synced { slot: info.slot, sha256: fetched.sha256, under_running_game: game_running })
 }

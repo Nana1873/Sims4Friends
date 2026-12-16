@@ -215,8 +215,10 @@ pub struct HostImport {
     /// (same slot as before) instead of a new slot being taken.
     pub replaced_previous: bool,
     /// Slots of other earlier imports that are still exactly what Sims4Friends put
-    /// there and are now out of date (candidates for deleting by hand).
+    /// there and are now out of date, but could not be removed (the game runs).
     pub superseded: Vec<String>,
+    /// Such slots that were removed (the game was not running).
+    pub removed: Vec<String>,
 }
 
 fn manifest_path(i: &Install) -> PathBuf {
@@ -253,8 +255,10 @@ fn untouched_imports(i: &Install) -> Vec<ImportRecord> {
 /// A new slot is only taken when needed: with `may_replace` (the game is not
 /// running) the newest earlier import that is still byte for byte what Sims4Friends
 /// put there is replaced in place, so reconnecting after every save of the
-/// host does not fill the folder with near-identical copies. Saves of the
-/// player, and imports the player has saved into, are never touched.
+/// host does not fill the folder with near-identical copies. Older imports
+/// that are still untouched are out of date then and removed: a new slot was
+/// only taken while the game ran. Saves of the player, and imports the player
+/// has saved into, are never touched.
 pub fn import_host_save(i: &Install, file: &Path, may_replace: bool) -> Result<HostImport> {
     let mut own = untouched_imports(i);
     let mut replaced_previous = false;
@@ -281,6 +285,19 @@ pub fn import_host_save(i: &Install, file: &Path, may_replace: bool) -> Result<H
         _ => import(i, file)?,
     };
     let sha256 = sha256_hex(&std::fs::read(&info.path)?);
+    let mut removed = Vec::new();
+    if may_replace {
+        own.retain(|r| match std::fs::remove_file(i.saves_dir().join(format!("{}.save", r.slot))) {
+            Ok(()) => {
+                removed.push(r.slot.clone());
+                false
+            }
+            Err(e) => {
+                log::warn!("out of date copy {} not removed: {e}", r.slot);
+                true
+            }
+        });
+    }
     let superseded: Vec<String> = own.iter().map(|r| r.slot.clone()).collect();
     own.push(ImportRecord { slot: info.slot.clone(), sha256 });
     // Losing the manifest only costs the reuse next time; the import itself succeeded.
@@ -292,7 +309,7 @@ pub fn import_host_save(i: &Install, file: &Path, may_replace: bool) -> Result<H
         }
         Err(e) => log::warn!("import manifest not written: {e}"),
     }
-    Ok(HostImport { info, replaced_previous, superseded })
+    Ok(HostImport { info, replaced_previous, superseded, removed })
 }
 
 // ------------------------------------------------------ the shared save slot
@@ -622,7 +639,7 @@ mod tests {
         write(&src, b"host v2");
         let b = import_host_save(&i, &src, true).unwrap();
         assert_eq!((b.info.slot.as_str(), b.replaced_previous), ("Slot_5a000001", false));
-        assert!(b.superseded.is_empty(), "the modified slot is not ours any more: {:?}", b.superseded);
+        assert!(b.superseded.is_empty() && b.removed.is_empty(), "the modified slot is not ours any more: {b:?}");
         assert_eq!(std::fs::read(&a.info.path).unwrap(), b"my own progress in the imported slot");
 
         // A deleted import and a damaged manifest are no problem either.
@@ -660,12 +677,16 @@ mod tests {
         assert_eq!(b.superseded, vec![a.info.slot.clone()]);
         assert_eq!(std::fs::read(&a.info.path).unwrap(), b"host v1");
 
-        // Later, with the game closed, the newest import is reused; the older one is still named.
+        // Later, with the game closed, the newest import is reused and the older one removed.
         write(&src, b"host v3");
         let c = import_host_save(&i, &src, true).unwrap();
         assert_eq!((c.info.slot.as_str(), c.replaced_previous), ("Slot_5a000001", true));
-        assert_eq!(c.superseded, vec!["Slot_5a000000".to_string()]);
-        assert_eq!(save_files(&i), vec!["Slot_5a000000.save", "Slot_5a000001.save"]);
+        assert!(c.superseded.is_empty());
+        assert_eq!(c.removed, vec!["Slot_5a000000".to_string()]);
+        assert_eq!(save_files(&i), vec!["Slot_5a000001.save"]);
+        // Forgotten as well: nothing is named or removed a second time.
+        let d = import_host_save(&i, &src, true).unwrap();
+        assert!(d.superseded.is_empty() && d.removed.is_empty());
         assert!(import_host_save(&i, &fx.root().join("missing.save"), true).is_err());
     }
 

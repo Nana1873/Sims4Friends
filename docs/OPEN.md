@@ -63,6 +63,9 @@ In this order. After a test also change the table above.
    - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
      waited for (lobby: “Game closed” instead of “Game not running”). Nobody waits for a player who left the session or
      lost the connection either; its open windows go to the host player at once. Checked in the launcher test only.
+   - A lost connection in the middle of the round counts like a closed game: everybody loads anew together (below). The
+     player is refused until the round is over (its launcher keeps trying), then comes back with the newest save.
+     Checked in the launcher test only.
    - Loading anew together instead of joining again, without a button: If somebody quits their game in the middle of the
      round (host: mod gone and game closed; player: lobby detail “Game closed”), everybody gets the hint, the host saves
      and quits, the others quit without saving. As soon as the game is closed for everybody, the save is read in and handed
@@ -115,7 +118,8 @@ In this order. After a test also change the table above.
      a Sim is using (the host resets it, the Sim stands up).
 4. **Menus at the player** (Dec 15): click to menu mostly 150–500 ms, outliers 1–3 s; the time is `interactions.choices` in
    the host's game (up to 1.8 s). Compare with the host's new timings at the next test with three.
-5. **Saving** stops everybody for 1–5 s (trips 1–3 s, by hand 4.6 s); players then report “nothing came from the host”.
+5. **Saving** stops everybody for 1–5 s (trips 1–3 s, by hand 4.6 s). The host announces it (`saving`), so the players log
+   the pause as “the host saved” instead of a warning; not yet seen in the game.
 6. **First start at a player** (older observation): reported no packs at all; its log now reaches the host.
 7. **Job events when travelling** are unchecked (could not be reproduced in the game).
 8. **Mods that did not load** (`scripts.py`): the player sees their names, the others how many. Checked in the game (Dec 16,
@@ -161,8 +165,6 @@ a DST decoder would be new.
   such a pack is only guessed from the folders and gets switched off, it stays "guessed" and the lobby shows it as off.
   Only the display is wrong; nothing to do.
 - “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
-- After a lost connection the player's world can differ; both are told to load anew together. That is enough: a copy of the
-  world as after travelling would have to go into the running game, too much for something so rare.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it

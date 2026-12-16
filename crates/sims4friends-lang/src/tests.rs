@@ -114,8 +114,8 @@ fn texts_from_other_players_are_shown_in_german() {
         let want = fill(text_in(Language::German, &text), &args);
         assert_eq!(received_in(Language::German, &fill(&text, &args)), want, "{line}");
     }
-    let got = received_in(Language::German, "The host, Anna: game closed. To load anew together, please close the game without saving; then the newest state is handed out.");
-    assert!(got.starts_with("Der Host, Anna: Spiel beendet"), "{got}");
+    let got = received_in(Language::German, "The host, Anna left the round. To load anew together, please close the game without saving; then the newest state is handed out.");
+    assert!(got.starts_with("Der Host, Anna hat die Runde verlassen"), "{got}");
     assert_eq!(received_in(Language::German, "Anna, please wait"), "Anna, please wait");
 }
 

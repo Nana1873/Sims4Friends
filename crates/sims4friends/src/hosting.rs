@@ -190,9 +190,9 @@ impl Reload {
     }
 }
 
-/// Who closed the game in the middle of the round, in English for the
-/// others; `None` while nobody did or nobody reached the world yet.
-fn closed_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: bool) -> Option<String> {
+/// Who closed the game or lost the connection in the middle of the round, in
+/// English for the others; `None` while nobody did or nobody reached the world yet.
+fn left_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: bool) -> Option<String> {
     if !hl.started || !hl.in_world_seen {
         return None;
     }
@@ -200,8 +200,14 @@ fn closed_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: 
     if hl.own_was_in_world && !running {
         who.push(wire!("The host"));
     }
+    // A lost connection counts as well: whoever comes back has a world that
+    // differs, so nobody gets back into the running round (user, 17.12.).
     who.extend(
-        lobby.players.iter().filter(|p| p.id != HOST_PEER && p.detail.starts_with(lobby::GAME_CLOSED)).map(|p| p.name.clone()),
+        lobby
+            .players
+            .iter()
+            .filter(|p| p.id != HOST_PEER && (p.detail.starts_with(lobby::GAME_CLOSED) || p.detail == sims4friends_net::host::LOST_TEXT))
+            .map(|p| p.name.clone()),
     );
     (!who.is_empty()).then(|| who.join(", "))
 }
@@ -1262,22 +1268,22 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                 }
                 match hl.reload {
                     None => {
-                        if let Some(who) = closed_mid_round(&hl, &lobby_now, running) {
+                        if let Some(who) = left_mid_round(&hl, &lobby_now, running) {
                             set_reload(&mut hl, &host, Some(Reload::Quit));
                             host.notice(&wire!(
-                                "{who}: game closed. To load anew together, please close the game without saving; \
+                                "{who} left the round. To load anew together, please close the game without saving; \
                                  then the newest state is handed out.",
                                 who = &who
                             ));
                             let who = received(&who);
                             if running {
                                 bridge.notice(&t!(
-                                    "{who}: game closed. To load anew together, please save and close the game.",
+                                    "{who} left the round. To load anew together, please save and close the game.",
                                     who = &who
                                 ));
                             }
                             say(t!(
-                                "{who}: game closed. Loading anew: please save in the game and close it. As soon as the game \
+                                "{who} left the round. Loading anew: please save in the game and close it. As soon as the game \
                                  is closed for everybody, the save is handed out again; then “start” goes on. \
                                  (Whoever cannot close their game: “unlock”, “lock”, “start”.)",
                                 who = &who

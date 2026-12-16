@@ -176,6 +176,9 @@ class Runtime(object):
         if saving and self._saving_since is None:
             self._saving_since = self.clock()
             log.info("The game is saving (the simulation stands still meanwhile)")
+            if self.role == proto.ROLE_HOST:
+                # Sent before the standstill: the players do not take the silence for a fault.
+                self.send_control(proto.BROADCAST_PEER, "saving")
         elif not saving and self._saving_since is not None:
             took = self.clock() - self._saving_since
             self._saving_since = None
@@ -1995,6 +1998,7 @@ class ClientCtl(object):
         self.inbox_bytes = 0
         self.inbox_since = None    # clock() since when the inbox is not empty after a tick
         self.last_batch = None     # clock() of the last batch from the host
+        self.host_saving = False   # the host announced that it saves; its stream pauses meanwhile
         self.cmd_seq = 0
         self.cmd_sent = {}         # seq -> (clock() sent, name), until the host says it is done
         self.menu_asked = None     # [clock() of the click, clock() the menu arrived]: how long a menu takes
@@ -2672,6 +2676,8 @@ class ClientCtl(object):
                 self.deactivate("host left the world")
         elif kind == "note":
             self.rt.notify(lang.Received(message.get("text", "")))
+        elif kind == "saving":
+            self.host_saving = True
         elif kind == "ping":
             self.rt.send_control(proto.HOST_PEER, "pong", id=message.get("id"))
         elif kind == "pong":
@@ -2691,8 +2697,12 @@ class ClientCtl(object):
         self.expect_seq = (seq + 1) & 0xFFFFFFFF
         now = self.rt.clock()
         if self.last_batch is not None and now - self.last_batch > BEHIND_WARN:
-            log.warn("Player: nothing came from the host for %.1f s" % (now - self.last_batch))
+            if self.host_saving:
+                log.info("Player: the host saved, nothing came for %.1f s" % (now - self.last_batch))
+            else:
+                log.warn("Player: nothing came from the host for %.1f s" % (now - self.last_batch))
         self.last_batch = now
+        self.host_saving = False
         if self.menu_asked is not None and self.menu_asked[1] is None and any(
                 msg_id == self._menu_id() for msg_id, _data in records):
             self.menu_asked[1] = now

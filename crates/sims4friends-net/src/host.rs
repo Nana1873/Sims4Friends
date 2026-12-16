@@ -16,7 +16,7 @@ use sims4friends_proto::{
     PeerEvent, PeerInfo, Ready, Reject, RejectCode, SaveRef, Status, Welcome, BOOTSTRAP_VERSION, BROADCAST_PEER,
     FILE_CHUNK, HOST_PEER, MAX_CLIENTS,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -115,6 +115,10 @@ struct LobbyState {
     started: bool,
     /// Somebody closed the game in the middle of the round (`Lobby::reloading`).
     reloading: bool,
+    /// Players who lost the connection while in the world of the running round.
+    /// Their world differs now: they only come back once the round is over and
+    /// everybody loaded anew (user, 17.12.).
+    left_round: BTreeSet<String>,
     /// What everybody was sent last; nothing is sent while this is unchanged.
     last: Lobby,
 }
@@ -192,6 +196,7 @@ impl Host {
                 locked: None,
                 started: false,
                 reloading: false,
+                left_round: BTreeSet::new(),
                 last: Lobby::default(),
             },
             next_knock: 1,
@@ -344,6 +349,7 @@ impl Host {
             st.lobby.locked = None;
             st.lobby.started = false;
             st.lobby.reloading = false;
+            st.lobby.left_round.clear();
         });
     }
 
@@ -358,6 +364,7 @@ impl Host {
         self.sh.change_lobby(|st| {
             st.lobby.started = false;
             st.lobby.reloading = false;
+            st.lobby.left_round.clear();
         });
     }
 
@@ -376,6 +383,7 @@ impl Host {
                 bail!("{}", t!("The lobby is not locked. Lock it first, then start."));
             };
             st.lobby.started = true;
+            st.lobby.left_round.clear();
             let bytes = Arc::new(Frame::json(Kind::LobbyStart, &start).encode());
             (start, push_where(&st, &bytes, |_| true))
         };
@@ -572,6 +580,9 @@ impl Shared {
             conn.outbox.close();
             cut(&conn.stream);
             if let Some(peer) = conn.peer {
+                if st.lobby.started && conn.report.state == sims4friends_proto::PlayerState::InWorld {
+                    st.lobby.left_round.insert(peer.name.clone());
+                }
                 let ev = PeerEvent { change: PeerChange::Left, peer: peer.clone() };
                 let bytes = Arc::new(Frame::json(Kind::PeerEvent, &ev).encode());
                 work.extend(push_where(&st, &bytes, |_| true));
@@ -597,6 +608,16 @@ impl Shared {
             Some(locked) => Some(roster_id(locked, &used, &client.name)?),
             None => None,
         };
+        if st.lobby.started && st.lobby.left_round.contains(&client.name) {
+            // The player's launcher tries again by itself and gets in after the round.
+            return Err(Reject {
+                code: RejectCode::Other,
+                message: wire!(
+                    "The connection was lost during the round. Please close the game without saving; everybody loads anew, \
+                     then you get back in with the newest save."
+                ),
+            });
+        }
         let id = match back {
             Some(id) => id,
             None => fresh_id(&mut st, &used),
