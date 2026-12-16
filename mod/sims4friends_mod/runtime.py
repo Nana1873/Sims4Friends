@@ -1569,8 +1569,8 @@ class HostCtl(object):
 
     def _belongs(self, player):
         """Is the player part of the session, if only for the moment not here?
-        The launcher keeps listing whoever a locked lobby lost; only the host
-        player can say that they will not come back (sims4friends.go)."""
+        The launcher keeps expecting whoever is still connected in a locked
+        lobby; the host player can stop waiting for them (sims4friends.go)."""
         if player in self.peers:
             return True
         session = self.rt.session

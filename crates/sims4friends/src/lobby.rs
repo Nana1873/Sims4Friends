@@ -173,10 +173,10 @@ pub fn ready_clients(lobby: &Lobby) -> usize {
 }
 
 /// The players the host's game has to wait for: everybody in the locked
-/// lobby who is not in the world yet (including players whose connection is
-/// gone), but not who closed the game: nobody waits for that (user, 15.12.).
-/// A game that never came up yet (Steam asks, slow start) is still waited for.
-/// Nobody while the lobby is open.
+/// lobby who is not in the world yet, but not who closed the game or left
+/// the session: nobody waits for that (user, 15.12. and 16.12.); whoever comes
+/// back loads anew anyway. A game that never came up yet (Steam asks, slow
+/// start) is still waited for. Nobody while the lobby is open.
 pub fn expected(lobby: &Lobby) -> Vec<u16> {
     if !lobby.locked {
         return Vec::new();
@@ -184,7 +184,8 @@ pub fn expected(lobby: &Lobby) -> Vec<u16> {
     lobby
         .players
         .iter()
-        .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld && !p.detail.starts_with(GAME_CLOSED))
+        .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld)
+        .filter(|p| !p.detail.starts_with(GAME_CLOSED) && p.detail != sims4friends_net::host::LOST_TEXT)
         .map(|p| p.id)
         .collect()
 }
@@ -424,7 +425,7 @@ mod tests {
         assert!(expected(&l).is_empty(), "an open lobby waits for nobody");
         l.locked = true;
         l.players.push(LobbyPlayer { id: 4, name: "Gone".into(), detail: "Connection lost".into(), ..Default::default() });
-        assert_eq!(expected(&l), vec![1, 4]);
+        assert_eq!(expected(&l), vec![1], "left the session: the others go on");
         // Closed the game on purpose: the others go on.
         l.players.push(LobbyPlayer {
             id: 5,
@@ -433,7 +434,7 @@ mod tests {
             detail: GAME_CLOSED.into(),
             ..Default::default()
         });
-        assert_eq!(expected(&l), vec![1, 4]);
+        assert_eq!(expected(&l), vec![1]);
         // Not up yet at the first start: still waited for.
         l.players.push(LobbyPlayer {
             id: 6,
@@ -442,7 +443,7 @@ mod tests {
             detail: NO_GAME.into(),
             ..Default::default()
         });
-        assert_eq!(expected(&l), vec![1, 4, 6]);
+        assert_eq!(expected(&l), vec![1, 6]);
     }
 
     #[test]

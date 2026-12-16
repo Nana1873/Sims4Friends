@@ -61,7 +61,8 @@ In this order. After a test also change the table above.
    - Windows of the host (Esc menu, "Change outfit", career questions) no longer stop the world while players are ready; the
      pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
    - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
-     waited for (lobby: “Game closed” instead of “Game not running”). Checked in the launcher test only.
+     waited for (lobby: “Game closed” instead of “Game not running”). Nobody waits for a player who left the session or
+     lost the connection either; its open windows go to the host player at once. Checked in the launcher test only.
    - Loading anew together instead of joining again, without a button: If somebody quits their game in the middle of the
      round (host: mod gone and game closed; player: lobby detail “Game closed”), everybody gets the hint, the host saves
      and quits, the others quit without saving. As soon as the game is closed for everybody, the save is read in and handed
@@ -160,11 +161,8 @@ a DST decoder would be new.
   such a pack is only guessed from the folders and gets switched off, it stays "guessed" and the lobby shows it as off.
   Only the display is wrong; nothing to do.
 - “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
-- If no pack folders are found, this counts as "base game only" and switches off all packs for everybody.
 - After a lost connection the player's world can differ; both are told to load anew together. That is enough: a copy of the
   world as after travelling would have to go into the running game, too much for something so rare.
-- In a locked lobby the question of a player who left on purpose stays open until `sims4friends.go`, until unlocking or until
-  the end of the session.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it

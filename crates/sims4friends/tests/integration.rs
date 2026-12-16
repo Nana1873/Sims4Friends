@@ -1048,3 +1048,15 @@ fn buttons_of_the_game_are_named_in_its_language() {
     host.wait_line("“Spiel fortsetzen”");
     assert_eq!(host.stop(), 0, "{}", host.output());
 }
+
+/// A game folder without the game is refused before the lobby: there are no
+/// pack folders there, which would count as the base game only.
+#[test]
+fn a_game_folder_without_the_game_is_refused() {
+    let fx = Fixture::new(V_NEW);
+    std::fs::remove_file(fx.default_ini()).unwrap();
+    let args = ["host", "--name", "Hosti", "--code", "code", "--port", "0", "--bind", "127.0.0.1", "--no-discovery", "--no-save"];
+    let mut host = Proc::spawn("host", &fx, &args);
+    assert_ne!(host.wait_exit(), 0, "{}", host.output());
+    assert!(host.output().contains("The game version could not be read"), "{}", host.output());
+}
