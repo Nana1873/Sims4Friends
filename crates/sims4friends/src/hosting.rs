@@ -583,6 +583,14 @@ fn relay_from_mod(rx: Receiver<ModEvent>, host: &Host, tx: Sender<Ev>, stop: &At
     }
 }
 
+/// Whether the host answers the search in the LAN. Not when it listens on
+/// loopback only: nobody else could join, and the search's wider socket would
+/// only bring up the firewall prompt.
+fn wants_discovery(args: &HostArgs, sandbox: bool) -> bool {
+    let loopback_only = !args.bind.is_empty() && args.bind.iter().all(|ip| ip.is_loopback());
+    !(args.no_discovery || sandbox || loopback_only)
+}
+
 fn bind_addresses(args: &HostArgs, port: u16, sandbox: bool) -> Result<Vec<SocketAddr>> {
     if sandbox && args.bind.is_empty() {
         // Tests never listen on real interfaces.
@@ -823,7 +831,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
     bridge.set_session(session_for_mod(&host, &save_slot));
 
     let announced_version = Arc::new(Mutex::new(app.game_version()));
-    let _responder = if args.no_discovery || app.sandbox() {
+    let _responder = if !wants_discovery(&args, app.sandbox()) {
         None
     } else {
         let (host2, name2, version2) = (host.clone(), name.clone(), announced_version.clone());
@@ -1330,6 +1338,18 @@ pub fn forward<T: Send + 'static, E: Send + 'static>(
 mod tests {
     use super::*;
     use std::time::SystemTime;
+
+    #[test]
+    fn a_host_on_loopback_only_does_not_answer_the_search() {
+        let with = |bind: &[&str]| HostArgs { bind: bind.iter().map(|ip| ip.parse().unwrap()).collect(), ..HostArgs::default() };
+        assert!(wants_discovery(&with(&[]), false));
+        assert!(wants_discovery(&with(&["192.168.1.5"]), false));
+        assert!(wants_discovery(&with(&["127.0.0.1", "192.168.1.5"]), false));
+        assert!(!wants_discovery(&with(&["127.0.0.1"]), false));
+        assert!(!wants_discovery(&with(&["127.0.0.1", "::1"]), false));
+        assert!(!wants_discovery(&with(&[]), true));
+        assert!(!wants_discovery(&HostArgs { no_discovery: true, ..HostArgs::default() }, false));
+    }
 
     #[test]
     fn the_real_network_comes_first_and_virtual_ones_are_left_out() {

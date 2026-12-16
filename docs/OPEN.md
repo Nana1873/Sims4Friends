@@ -165,7 +165,6 @@ a DST decoder would be new.
   world as after travelling would have to go into the running game, too much for something so rare.
 - In a locked lobby the question of a player who left on purpose stays open until `sims4friends.go`, until unlocking or until
   the end of the session.
-- `--bind 127.0.0.1` still triggers the firewall prompt, because the search listens more widely (`--no-discovery` helps).
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it
