@@ -36,6 +36,8 @@ pub enum Event {
     /// `what` is [`SAVE_PROGRESS`] or the path of a mod file.
     Progress { what: String, done: u64, total: u64 },
     Mods(ModNews),
+    /// Script mods the game here could not load.
+    FailedMods(Vec<String>),
     /// The host gave the start signal.
     Started,
     /// The save to load in the game, as the game shows it; `steam_asks` when Steam

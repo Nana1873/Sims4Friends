@@ -206,13 +206,19 @@ the lot, Sims included.
 ### 4.2 When is the mod loaded?
 
 - [V] `sims4/importer/utils.import_modules()` imports all modules for every root in `paths.USER_SCRIPT_ROOTS`
-  (`builtins.__import__(fqn)`); errors are logged, not passed on. No Python caller → called from native code [A], time
+  (not the mods, see below; `builtins.__import__(fqn)`); errors are logged, not passed on. No Python caller → called from native code [A], time
   relative to the import of `server_commands.*` unknown [A].
 - [V] In archives (`.zip`/`.ts4script`) `module_names_gen` only counts files ending in `.py[co]`
   (`re.compile(".+\\.py[co]$")`); in loose folders only `.py`. **The mod must be in the `.ts4script` as `.pyc` (Python
   3.7, magic 3394)** to be imported automatically. The local interpreter (3.13) cannot produce 3.7 bytecode – packaging
-  needs a real Python 3.7 or loose `.py` under a script root; what fills `USER_SCRIPT_ROOTS` (Mods folder) is native
-  [A].
+  needs a real Python 3.7 or loose `.py` under a script root.
+- [V] `USER_SCRIPT_ROOTS` holds only the game's own scripts (2 archives, seen in the game). The mods' archives are in
+  `sys.path`: the game imports them by name, through its own loader on top of Python's `zipimport`.
+- [V] Every module is imported on its own; one that fails is reported as `Failure: '<path>' (<module>)` in
+  `lastException*.txt` and the rest goes on. A module that failed is not in `sys.modules`. `scripts.py` finds mods that did
+  not load this way (seen in the game): modules of the `.ts4script` in `sys.path` that are missing there. The reports are no
+  good for this: they also name caches packed by mistake (`x.cpython-312.pyc`), in one case 208.
+- [V] All mods are imported before the first tick (seen in the game: about 45 s before).
 - Consequence: do not rely on wrapping `sims4.commands.register` before the game's commands.
 
 ### 4.3 Possible hooks (none has been tested in the game)

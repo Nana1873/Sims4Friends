@@ -414,3 +414,15 @@ pub fn start_game(
 pub fn local_save(app: &App, slot: &str) -> LocalSave {
     LocalSave { path: app.install.saves_dir().join(format!("{slot}.save")), slot: slot.to_string() }
 }
+
+/// The game reported which script mods it could not load: told once per change.
+pub fn failed_mods(own: &mut Vec<String>, reported: Vec<String>) {
+    if *own == reported {
+        return;
+    }
+    if !reported.is_empty() {
+        say(t!("Mods the game could not load: {files}", files = reported.join(", ")));
+    }
+    ui::emit(ui::Event::FailedMods(reported.clone()));
+    *own = reported;
+}

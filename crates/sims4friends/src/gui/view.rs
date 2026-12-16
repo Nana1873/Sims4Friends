@@ -447,6 +447,17 @@ fn notes(s: &mut Session, ui: &mut Ui) {
         let text = ts!("Things from them can vanish from the save. A backup is made before the start.");
         theme::note(ui, true, &head, text);
     }
+    let not_loaded = |n: usize| if n == 1 { t!("1 mod did not load") } else { t!("{n} mods did not load", n) };
+    let update = ts!("An update for this version of the game may be needed.");
+    if !s.failed_mods.is_empty() {
+        let text = format!("{}. {update}", some_files(&s.failed_mods));
+        theme::note(ui, true, &not_loaded(s.failed_mods.len()), &text);
+    }
+    for p in s.lobby.iter().flat_map(|l| &l.players).filter(|p| p.id != s.me) {
+        if let Some(failed) = lobby::failed_mods(p) {
+            theme::note(ui, true, &format!("{}: {failed}", p.name), "");
+        }
+    }
     let Some(m) = &s.mods else { return };
     if !m.extra.is_empty() {
         let text = t!("{files}. If there are errors in the game, take these out first.", files = some_files(&m.extra));

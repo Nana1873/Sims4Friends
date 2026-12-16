@@ -105,6 +105,8 @@ pub struct Session {
     pub knocks: Vec<(u64, String, String)>,
     pub progress: Option<(String, u64, u64)>,
     pub mods: Option<ModNews>,
+    /// Script mods the game here could not load.
+    pub failed_mods: Vec<String>,
     /// Things the player has not waved away yet.
     pub alerts: Vec<String>,
     /// The player wants out; the thread is winding down.
@@ -129,6 +131,7 @@ impl Session {
             knocks: Vec::new(),
             progress: None,
             mods: None,
+            failed_mods: Vec::new(),
             alerts: Vec::new(),
             leaving: false,
             thread: None,
@@ -427,6 +430,7 @@ impl Gui {
                     Event::Hosting { addresses } => s.addresses = addresses,
                     Event::Progress { what, done, total } => s.progress = Some((what, done, total)),
                     Event::Mods(news) => s.mods = Some(news),
+                    Event::FailedMods(mods) => s.failed_mods = mods,
                     Event::Knock { id, name, address } => s.knocks.push((id, name, address)),
                     Event::KnockOver(id) => s.knocks.retain(|k| k.0 != id),
                     Event::NoGame(missing) => s.no_game = missing,

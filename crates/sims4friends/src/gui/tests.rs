@@ -219,6 +219,23 @@ fn lobby_of_a_joining_player() {
 }
 
 #[test]
+fn mods_that_did_not_load_are_named_here_and_counted_for_others() {
+    let mut desk = Desk::new(|g| g.session = Some(session(Role::Host, 0, lobby(true, [InGame, InGame, InGame]))));
+    assert!(!desk.shows("1 mod did not load") && !desk.shows("Ben: 2 mods did not load"));
+    let mut l = lobby(true, [InGame, InGame, InGame]);
+    l.players[1].detail = "Save missing; 2 mods did not load".into();
+    desk.harness.state_mut().take(Event::Lobby { lobby: l, me: 0 });
+    desk.harness.state_mut().take(Event::FailedMods(packs(&["uicheats.ts4script"])));
+    desk.steps();
+    assert!(desk.shows("1 mod did not load") && desk.shows("uicheats.ts4script. An update for this version of the game may be needed."));
+    assert!(desk.shows("Ben: 2 mods did not load"));
+    desk.picture("mods-not-loaded");
+    desk.harness.state_mut().take(Event::FailedMods(Vec::new()));
+    desk.steps();
+    assert!(!desk.shows("1 mod did not load"));
+}
+
+#[test]
 fn questions_go_back_to_the_session() {
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Client, 2, lobby(false, [Ready; 3]))));
     let (answer, rx) = channel();
@@ -514,6 +531,14 @@ fn german_window() {
     desk.steps();
     assert!(desk.shows("lädt Spielstand, 41 %") && desk.shows("Den Start löst der Host aus."));
     desk.picture("lobby-player");
+
+    let mut l = lobby(true, [InGame, InGame, InGame]);
+    l.players[1].detail = "2 mods did not load".into();
+    desk.harness.state_mut().session = Some(session(Role::Host, 0, l));
+    desk.harness.state_mut().take(Event::FailedMods(packs(&["uicheats.ts4script", "bed.ts4script"])));
+    desk.steps();
+    assert!(desk.shows("2 Mods wurden nicht geladen") && desk.shows("Ben: 2 Mods wurden nicht geladen"));
+    desk.picture("mods-not-loaded");
 
     desk.harness.state_mut().session = Some(session(Role::Host, 0, lobby(false, [Ready; 3])));
     desk.harness.state_mut().take(Event::Knock { id: 1, name: "Finn".into(), address: "10.8.0.5".into() });

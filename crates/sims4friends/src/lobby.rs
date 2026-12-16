@@ -3,7 +3,7 @@
 //! (whom the host's game waits for, when to lock automatically).
 
 use sims4friends_doctor::packs::clean;
-use sims4friends_lang::{received, t};
+use sims4friends_lang::{received, t, wire};
 use sims4friends_proto::{Lobby, LobbyPlayer, LobbyReport, PlayerState, SaveRef, HOST_PEER};
 
 /// At most this many pack codes are named per player; the rest is a count.
@@ -32,6 +32,10 @@ pub struct OwnLine {
     /// A short remark for the lobby in English (the others translate it),
     /// e.g. that the save is missing.
     pub note: String,
+    /// Script mods the game here could not load. The others only hear how many.
+    /// Stays when the game is closed (that is when the player replaces them);
+    /// the next game start reports anew.
+    pub failed_mods: Vec<String>,
 }
 
 /// The packs this player owns as far as known.
@@ -91,6 +95,8 @@ pub const GAME_CLOSED: &str = "Game closed";
 /// In the detail of a player whose packs are only known from the folders.
 // lang: "Packs only guessed from the folders"
 const PACKS_GUESSED: &str = "Packs only guessed from the folders";
+/// The part of a detail about script mods the game could not load ends so.
+const NOT_LOADED: &str = " did not load";
 
 impl OwnLine {
     /// Where this player stands. Being in the world counts first (that is
@@ -110,6 +116,11 @@ impl OwnLine {
     }
 
     pub fn report(&self) -> LobbyReport {
+        let failed = match self.failed_mods.len() {
+            0 => String::new(),
+            1 => wire!("1 mod did not load"),
+            n => wire!("{n} mods did not load", n),
+        };
         let mut detail: Vec<&str> = Vec::new();
         if self.no_game && self.state() == PlayerState::Starting {
             detail.push(if self.game_closed { GAME_CLOSED } else { NO_GAME });
@@ -119,6 +130,9 @@ impl OwnLine {
         }
         if !self.note.is_empty() {
             detail.push(&self.note);
+        }
+        if !failed.is_empty() {
+            detail.push(&failed);
         }
         LobbyReport {
             state: self.state(),
@@ -189,6 +203,11 @@ pub fn state_text(state: PlayerState) -> String {
 /// A player's detail in the language here: the parts are English texts.
 pub fn detail_text(detail: &str) -> String {
     detail.split("; ").map(received).collect::<Vec<_>>().join("; ")
+}
+
+/// "2 mods did not load" if that is so for `p`, in the language here.
+pub fn failed_mods(p: &LobbyPlayer) -> Option<String> {
+    p.detail.split("; ").find(|part| part.ends_with(NOT_LOADED)).map(received)
 }
 
 /// "2 stay off (EP05, SP03)" for the packs `p` would lose under the plan.
@@ -349,6 +368,20 @@ mod tests {
         let own = OwnLine { packs: OwnPacks { confirmed: Some(Vec::new()), guessed: Vec::new() }, ..Default::default() };
         assert_eq!(own.report().detail, "");
         assert_eq!(own.report().packs, Some(Vec::new()), "base game only is a known list");
+    }
+
+    #[test]
+    fn mods_that_did_not_load_are_counted_for_the_others() {
+        let mut p = player(1, "Anna", PlayerState::InGame, Some(&[]), SHA);
+        assert_eq!(failed_mods(&p), None);
+        let mut own = OwnLine { note: "Save missing".into(), failed_mods: codes(&["a.ts4script"]), started: true, ..Default::default() };
+        own.packs.confirmed = Some(Vec::new());
+        (own.no_game, own.game_closed) = (true, true);
+        p.detail = own.report().detail;
+        assert_eq!(p.detail, "Game closed; Save missing; 1 mod did not load", "nobody waits for a closed game");
+        assert_eq!(failed_mods(&p).as_deref(), Some("1 mod did not load"));
+        own.failed_mods.push("b.ts4script".into());
+        assert!(own.report().detail.ends_with("; 2 mods did not load"), "names stay here");
     }
 
     #[test]

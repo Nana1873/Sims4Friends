@@ -815,6 +815,7 @@ impl Joiner<'_> {
                         self.own.in_world = state.in_world;
                         self.was_in_world |= state.in_world;
                         autoload::reported(&state);
+                        play::failed_mods(&mut self.own.failed_mods, state.failed_mods);
                         if let Some(reported) = state.packs {
                             let lost = play::packs_reported(app, &mut self.own.packs, &mut self.starts, &reported, &mut self.told);
                             if let Some(text) = lost {

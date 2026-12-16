@@ -1837,10 +1837,22 @@ fn mod_state_reaches_the_launcher_cleaned() {
     let (bridge, events) = Bridge::start_with(0, "token".into(), fast()).unwrap();
     let m = mod_connect(bridge.port(), "token");
     assert!(matches!(ev(&events), ModEvent::Connected(_)));
-    let state = ModState { in_world: true, slot_name: "Family\nBrontë".into(), packs: Some(codes(&["gp02", "EP01", "Nonsense"])), loading: None };
+    let state = ModState {
+        in_world: true,
+        slot_name: "Family\nBrontë".into(),
+        packs: Some(codes(&["gp02", "EP01", "Nonsense"])),
+        loading: None,
+        failed_mods: codes(&["bad\nname.ts4script"]),
+    };
     raw_send(&m, &Frame::json(Kind::ModState, &state));
-    raw_send(&m, &Frame::json(Kind::ModState, &ModState { in_world: false, slot_name: String::new(), packs: None, loading: None }));
-    let want = ModState { in_world: true, slot_name: "Family Brontë".into(), packs: Some(codes(&["EP01", "GP02"])), loading: None };
+    raw_send(&m, &Frame::json(Kind::ModState, &ModState { in_world: false, slot_name: String::new(), packs: None, loading: None, ..Default::default() }));
+    let want = ModState {
+        in_world: true,
+        slot_name: "Family Brontë".into(),
+        packs: Some(codes(&["EP01", "GP02"])),
+        loading: None,
+        failed_mods: codes(&["bad name.ts4script"]),
+    };
     assert_eq!(ev(&events), ModEvent::State(want));
     assert_eq!(ev(&events), ModEvent::State(ModState::default()));
     drop(m);

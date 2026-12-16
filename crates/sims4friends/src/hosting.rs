@@ -1030,6 +1030,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                     hl.own.in_world = state.in_world;
                     hl.own_was_in_world |= state.in_world && hl.started;
                     autoload::reported(&state);
+                    play::failed_mods(&mut hl.own.failed_mods, state.failed_mods);
                     if let Some(reported) = state.packs {
                         if let Some(text) = play::packs_reported(app, &mut hl.own.packs, &mut hl.starts, &reported, &mut hl.told) {
                             bridge.notice(&text);

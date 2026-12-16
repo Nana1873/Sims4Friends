@@ -213,6 +213,7 @@
   "the file is in use right now (game or another program open?): {error}": "die Datei wird gerade verwendet (Spiel oder anderes Programm geöffnet?): {error}",
   "save": "Spielstand",
   "mods": "Mods",
+  "Mods the game could not load: {files}": "Mods, die das Spiel nicht laden konnte: {files}",
   "Save missing": "Spielstand fehlt",
   "Save not up to date": "Spielstand nicht aktuell",
   "checking versions": "prüft Versionen",

@@ -35,6 +35,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | `bb.`/`build_buy.` commands and Create a Sim blocked for players | ❌ | ❌ | |
 | New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
 | Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
+| Lobby: mods the game could not load (8) | ✅ | ❌ | |
 | Launcher: update from GitHub | 🟡 | ❌ | with a test server on this PC; not with two real releases |
 | Launcher: update from the host, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
 | Windows 10 | ❌ | ✅ | a player with the LTSC edition |
@@ -116,12 +117,11 @@ In this order. After a test also change the table above.
 5. **Saving** stops everybody for 1–5 s (trips 1–3 s, by hand 4.6 s); players then report “nothing came from the host”.
 6. **First start at a player** (older observation): reported no packs at all; its log now reaches the host.
 7. **Job events when travelling** are unchecked (could not be reproduced in the game).
+8. **Mods that did not load** (`scripts.py`): the player sees their names, the others how many. Checked in the game (Dec 16,
+   main menu, host alone): two archives broken on purpose were named, 15 installed mods and one with packed caches were not.
+   Not recognised: `.package` files, and archives the game does not load at all (too deep in folders).
 
 ## After that, in this order
-
-First: **a complete copy of the host's world after a lost connection**, as after travelling. So far the player only gets
-the inventory, the Sim bar and open questions again and both are told to load anew together. The copy exists
-(`HostCtl._copy`), but only behind a loading screen; without one it would have to go into the running game.
 
 No hangs → buy mode: the open points from 3. → comparing mods in the lobby → architecture build mode.
 Details in `SYNC_REQUIREMENTS.md`.
@@ -137,7 +137,6 @@ content and packs the host does not have.
 Ideas for these (from open source mods, nothing built yet):
 - Architecture build mode: transfer single build steps instead of the whole lot (GAME_API 8.4). Native; find the addresses
   for each game version by patterns and switch off if they differ.
-- Comparing mods: read script mods that failed to load at the start from `lastException*.txt` and name them in the lobby.
 - The launcher recognises only one other multiplayer mod; it leaves `S4OM.ts4script` and others where they are.
 
 ## Known bugs and limits
@@ -153,6 +152,8 @@ Ideas for these (from open source mods, nothing built yet):
   lists them as "guessed" again, and the lobby shows too many packs as off.
 - “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
 - If no pack folders are found, this counts as "base game only" and switches off all packs for everybody.
+- After a lost connection the player's world can differ; both are told to load anew together. That is enough: a copy of the
+  world as after travelling would have to go into the running game, too much for something so rare.
 - In a locked lobby the question of a player who left on purpose stays open until `sims4friends.go`, until unlocking or until
   the end of the session.
 - `--bind 127.0.0.1` still triggers the firewall prompt, because the search listens more widely (`--no-discovery` helps).

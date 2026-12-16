@@ -42,7 +42,8 @@ in `sims4friends_mod/lang_de.py`).
 - **In the middle of the game:** If a player leaves the world or comes back, the launcher decides (through
   `Session.expected`) whether the host waits again. The mod itself no longer pauses for this.
 - **State to the launcher** (`ModState`): whether a world is loaded, the name of the loaded save and the packs the
-  running game has (`EP01`, `GP03` …; "unknown" if the game does not tell). Sent after signing in (as soon as the
+  running game has (`EP01`, `GP03` …; "unknown" if the game does not tell), and script mods the game could not load
+  (`scripts.py`). Sent after signing in (as soon as the
   launcher's session has been taken over, after one second at the latest), on loading and leaving a world and when
   something changes (checked every 5 seconds).
 - **Travelling together:** The host's game travels, and so does that of every player who is ready. At the destination

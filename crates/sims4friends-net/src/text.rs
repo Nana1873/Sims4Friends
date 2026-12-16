@@ -188,6 +188,8 @@ fn translate_reject_in(language: Language, code: RejectCode, message: &str) -> S
 pub fn clean_mod_state(s: &mut ModState) {
     s.slot_name = clean_text(&s.slot_name, MAX_TEXT_CHARS);
     s.packs = s.packs.as_deref().map(clean_packs);
+    s.failed_mods.truncate(100);
+    s.failed_mods.iter_mut().for_each(|m| *m = clean_text(m, MAX_FIELD_CHARS));
 }
 
 #[cfg(test)]

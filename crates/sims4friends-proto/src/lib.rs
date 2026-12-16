@@ -693,6 +693,9 @@ pub struct ModState {
     /// cannot (`false`). `None` while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loading: Option<bool>,
+    /// Script mods (file names) the running game could not load completely.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_mods: Vec<String>,
 }
 
 /// Contents of `Mods/Sims4Friends/sims4friends.json`, written by the launcher, read by the mod.

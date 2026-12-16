@@ -23,6 +23,7 @@ from . import pbwire
 from . import proto
 from . import record
 from . import rules
+from . import scripts
 from . import windows
 from . import wire
 from .lang import Text
@@ -85,6 +86,7 @@ class Runtime(object):
         self.recorder = None         # record.Recorder while sims4friends.record is on
         self.record_wanted = False   # on: every world the host loads gets its own recording
         self._mod_state = None       # last ModState the launcher accepted, as a tuple
+        self.scripts = scripts.Check()
         self._mod_state_due = 0.0
         self._mod_state_hold = None  # link is up, Session not seen yet: no ModState before this time
         self.loader = native.Loader()   # None once tried, or a world was loaded in another way
@@ -415,11 +417,11 @@ class Runtime(object):
     # ------------------------------------------------------------ mod state
 
     def mod_state(self):
-        """(in_world, slot_name, packs, loading) as the launcher gets it in ModState."""
+        """(in_world, slot_name, packs, loading, failed_mods) as the launcher gets it in ModState."""
         slot = ""
         if self.world_ready:
             slot = self.hooks.save_info().get("slot_name") or ""
-        return (self.world_ready, slot, self.hooks.running_packs(), self.loading)
+        return (self.world_ready, slot, self.hooks.running_packs(), self.loading, self.scripts.failed())
 
     def _send_mod_state(self):
         """Sends ModState if it differs from the last one the launcher got.

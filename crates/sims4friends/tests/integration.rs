@@ -688,7 +688,7 @@ fn codes(list: &[&str]) -> Vec<String> {
 }
 
 fn in_world(packs: &[&str]) -> sims4friends_proto::ModState {
-    sims4friends_proto::ModState { in_world: true, slot_name: "Gemeinsam".into(), packs: Some(codes(packs)), loading: None }
+    sims4friends_proto::ModState { in_world: true, slot_name: "Gemeinsam".into(), packs: Some(codes(packs)), loading: None, ..Default::default() }
 }
 
 /// The program of a logged game start is the fixture's stand-in Steam client.
@@ -780,9 +780,13 @@ fn lobby_locks_and_starts_everybody_with_the_common_packs() {
     host_mod.wait_session(|s| s.locked && s.expected == vec![2]);
     let ben_mod = FakeMod::connect(&ben_fx);
     // Started without FP01 and SP03, Ben's game reports only the rest.
-    ben_mod.send_state(&in_world(&["EP01", "GP02"]));
+    let failed_mods = codes(&["old.ts4script"]);
+    ben_mod.send_state(&sims4friends_proto::ModState { failed_mods, ..in_world(&["EP01", "GP02"]) });
     host_mod.wait_session(|s| s.locked && s.expected.is_empty());
-    host.wait_all(&["  Ben  ", "in the save"]);
+    host.wait_all(&["  Ben  ", "in the save", "1 mod did not load"]);
+    ben.wait_line("Mods the game could not load: old.ts4script");
+    host_mod.send_state(&sims4friends_proto::ModState { failed_mods: codes(&["a.ts4script", "b.ts4script"]), ..in_world(&["EP01", "GP02"]) });
+    anna.wait_all(&["  Hosti (host)  ", "2 mods did not load"]);
     // Ben still owns what was only switched off for this start, but FP01 and
     // SP03 were never confirmed by his game.
     let cache = ben_fx.pack_cache().expect("pack cache");
@@ -971,7 +975,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
     anna.wait_nth("These packs are switched off for the round already: GP02.", 2);
     assert_eq!(anna.count("would have to be off"), 0, "{}", anna.output());
     let mark = host.mark();
-    mod_again.send_state(&sims4friends_proto::ModState { in_world: false, slot_name: String::new(), packs: Some(codes(&["EP01"])), loading: None });
+    mod_again.send_state(&sims4friends_proto::ModState { in_world: false, slot_name: String::new(), packs: Some(codes(&["EP01"])), loading: None, ..Default::default() });
     host.wait_all_from(mark, &["  Anna  ", "in the game (main menu)", "Packs: 1 stays off (GP02)"]);
     assert_eq!(fx.pack_cache().expect("pack cache"), serde_json::json!({"packs": ["EP01"], "guessed": ["GP02"]}));
     assert_eq!(fx.launches().len(), 1, "still only the first start");

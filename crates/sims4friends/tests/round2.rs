@@ -16,7 +16,7 @@ fn codes(list: &[&str]) -> Vec<String> {
 }
 
 fn state(in_world: bool, packs: &[&str]) -> sims4friends_proto::ModState {
-    sims4friends_proto::ModState { in_world, slot_name: "Gemeinsam".into(), packs: Some(codes(packs)), loading: None }
+    sims4friends_proto::ModState { in_world, slot_name: "Gemeinsam".into(), packs: Some(codes(packs)), loading: None, ..Default::default() }
 }
 
 fn nap(ms: u64) {
