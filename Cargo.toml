@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["crates/sims4friends-proto", "crates/sims4friends-lang", "crates/sims4friends-net", "crates/sims4friends-doctor", "crates/sims4friends"]
+
+[workspace.package]
+version = "0.5.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Nana1873/Sims4Friends"
+
+[workspace.dependencies]
+sims4friends-proto = { path = "crates/sims4friends-proto" }
+sims4friends-lang = { path = "crates/sims4friends-lang" }
+sims4friends-net = { path = "crates/sims4friends-net" }
+sims4friends-doctor = { path = "crates/sims4friends-doctor" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hmac = "0.12"
+getrandom = "0.2"
+anyhow = "1"
+thiserror = "1"
+log = "0.4"
+clap = { version = "4", features = ["derive", "string"] }
+if-addrs = "0.13"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+socket2 = "0.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tempfile = "3"
+ctrlc = "3"
+winreg = "0.52"
+
+[profile.release]
+opt-level = 2
+strip = true

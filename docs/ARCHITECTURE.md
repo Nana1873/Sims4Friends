@@ -1,0 +1,297 @@
+# Sims4Friends – architecture
+
+Sims4Friends is an independent LAN multiplayer solution for The Sims 4, written from scratch. No account, no internet
+service, no relay: one player hosts, up to 8 others connect directly by IP (LAN or WireGuard).
+
+**Not negotiable**
+
+- Written by ourselves: no code and no files from other multiplayer mods. Single ideas come from public open source mods
+  (S4OM, s4-online) and were checked against the game itself. The launcher recognises other mods by file name only, moves
+  them aside after asking and never opens or copies them.
+- Game files are never changed and never copied between players. Only Steam or the EA App carries out a game update;
+  Sims4Friends just triggers it and waits.
+- Connections only from/to private addresses (RFC1918, CGNAT 100.64/10, link-local, loopback, IPv6 ULA/link-local).
+- Tests never write to the real Documents/Mods folder or the game installation, start neither the game nor Steam and
+  change no firewall. Everything goes through temporary directories.
+
+## Building blocks
+
+```
+ Sims 4 (Host)                                   Sims 4 (Client 1..8)
+   sims4friends_mod (Python 3.7, in the game)      sims4friends_mod
+        │ TCP 127.0.0.1:27462 (IPC)                    │
+   sims4friends.exe ─── TCP <LAN/WG-IP>:27460 ──── sims4friends.exe
+   (Host)          UDP 27461 broadcast search       (Client)
+```
+
+| Crate / folder | Task |
+|---|---|
+| `crates/sims4friends-proto` | **Frozen** protocol: framing, messages, auth, version comparison. Do not change. |
+| `crates/sims4friends-net` | Host server, client connection, handshake, file transfer, search, address rules, IPC bridge to the mod. |
+| `crates/sims4friends-doctor` | Find game/folders, read versions, detect and fix problems, install the mod, self-update, save slots, mod inventory. |
+| `crates/sims4friends-lang` | The language of the texts players see: English in the code (`t!`), German in `de/*.json`. Texts for other players travel in English (`wire!`) and are translated where they are shown (`received`). The mod does the same in `lang.py`/`lang_de.py`. |
+| `crates/sims4friends` | The program `sims4friends.exe` (window and CLI), embeds the mod, wires everything together. |
+| `mod/sims4friends_mod` | Python script mod (**Python 3.7** syntax, only the game's standard library). |
+
+Concurrency: standard threads and blocking sockets, **no** async runtime. Allowed dependencies are in
+`[workspace.dependencies]` of the root `Cargo.toml` (enable per crate with `name.workspace = true`). Further crates only
+if absolutely necessary.
+
+## Joining
+
+1. The client connects, `Hello` → `Challenge` → `AuthResponse` → `AuthOk` (room code by HMAC, see
+   `sims4friends_proto::auth`). Without a room code the host reports `HostEvent::Knock`, keeps the client waiting with
+   `Ping` and waits for `Host::answer_knock`; `AuthOk.pass` then counts as room code as long as the host runs.
+2. The client computes `sims4friends_proto::version::compare(local, host)` and fixes in this order:
+   - `Launcher`: `FileRequest{Launcher}` → load the file, check SHA-256 against `host.identity.app_sha256`
+     (authenticated by the HMAC), replace its own exe, restart with the same arguments.
+   - `Mod`: reinstall the embedded mod; if still different after that, `FileRequest{Mod}`.
+   - `Game` with `local_older`: send `Status{UpdatingGame}`, trigger the update in Steam/EA, poll until the version
+     matches, then go on. Otherwise `Status{HostMustUpdateGame}` – the host's launcher triggers its update.
+3. `Ready` (with the current identity). The host checks `version::compatible`, answers `Welcome` or `Reject{Mismatch}`.
+4. Optional: save (`FileRequest{Save}`) and mod list (`ModList`, comparison; copying only with `--sync-mods`).
+5. After that only `Game` frames (opaque to the launcher), `PeerEvent`, `Notice`, `Ping/Pong`.
+
+`Game` routing: client → host always through the host. `peer` = target when sending, source when delivering. The host
+launcher forwards `BROADCAST_PEER` to everybody except the sender, otherwise to the one target; frames addressed to the
+host go to the local mod.
+
+## Lobby
+
+1. Everybody lands in the lobby. The host sends it in full after `Welcome` and at every change (`Lobby`); every launcher
+   reports its own line (`LobbyReport`: state, packs, checksum of the save).
+2. States (`PlayerState`): `checking` → `syncing` → `ready` → `starting` → `in_game` (mod connected) → `in_world`
+   (household loaded).
+3. The pack plan is the intersection of all players' packs (`PackPlan::from_players`); whatever somebody has beyond that
+   is switched off by their start (`PackPlan::disabled_for`). The save is backed up first
+   (`saves::backup_before_pack_change`).
+4. When the host locks the lobby, plan and save are fixed, and nobody new comes in. Whoever was there at that moment and
+   loses the connection may come back and keeps their ID.
+5. `LobbyStart` starts the game for everybody, only through Steam and never directly through the game's exe. With the EA
+   App and with `--no-launch` the launcher says what to do.
+6. The host launcher tells its mod in `Session.expected` whom to wait for; the game stays paused until then.
+7. When the host saves in the game, the new state is offered as soon as the file no longer changes (the game does not
+   write it in one go).
+
+For tests without input: `--auto-lock <n>` and `--auto-start`. If `SIMS4FRIENDS_TEST_LAUNCH_LOG` is set, the launcher
+writes the command line to this file instead of starting anything.
+
+## Public API that `crates/sims4friends` relies on
+
+### sims4friends-net
+```rust
+pub mod addr {
+    pub fn is_allowed_peer(ip: std::net::IpAddr) -> bool;
+    pub enum IfaceKind { Lan, Tunnel, Loopback, Other }
+    pub struct Iface { pub name: String, pub ip: std::net::IpAddr, pub kind: IfaceKind }
+    pub fn list_interfaces() -> Vec<Iface>;   // tunnel: /32 address, name/description contains wg/wireguard/tun/tailscale, …
+}
+pub mod discovery {
+    pub struct Announce { pub name: String, pub port: u16, pub game_version: String, pub players: u8 }
+    pub struct Found { pub addr: std::net::SocketAddr, pub announce: Announce }
+    pub fn spawn_responder(announce: impl Fn() -> Announce + Send + 'static) -> anyhow::Result<Responder>; // stops on drop
+    pub fn probe(timeout: std::time::Duration) -> Vec<Found>;  // broadcast on every LAN interface
+}
+pub trait FileProvider: Send + Sync {   // provided by the host
+    /// Path + display name for a request; None = not available.
+    fn resolve(&self, what: sims4friends_proto::FileKind, name: &str) -> Option<(std::path::PathBuf, String)>;
+}
+pub mod host {
+    pub struct HostConfig { pub bind: Vec<std::net::SocketAddr>, pub room_code: String,
+        pub identity: sims4friends_proto::Identity, pub files: std::sync::Arc<dyn crate::FileProvider>,
+        pub save: Option<sims4friends_proto::FileMeta> }
+    pub enum HostEvent { Joined(PeerInfo), Left(PeerInfo), Status{peer_name:String, status:Status},
+        Game(GameMsg /* peer = source, addressed to the host */), Rejected{addr:SocketAddr, reason:String} }
+    pub struct Host; // cloneable/Arc
+    impl Host {
+        pub fn start(cfg: HostConfig) -> anyhow::Result<(Host, std::sync::mpsc::Receiver<HostEvent>)>;
+        pub fn local_addrs(&self) -> Vec<SocketAddr>;
+        pub fn peers(&self) -> Vec<PeerInfo>;            // incl. host (id 0)
+        pub fn send_game(&self, msg: GameMsg);            // peer = target
+        pub fn notice(&self, text: &str);                 // to all clients
+        pub fn set_identity(&self, id: Identity);         // after its own game update
+        pub fn shutdown(&self);
+    }
+}
+pub mod client {
+    pub struct ClientConfig { pub addr: SocketAddr, pub room_code: String, pub identity: Identity,
+        pub connect_timeout: Duration }
+    pub struct Pending { pub host: Identity, pub mismatches: Vec<sims4friends_proto::version::Mismatch>, /* connection */ }
+    pub fn connect(cfg: ClientConfig) -> Result<Pending, ConnectError>;   // up to and including AuthOk
+    impl Pending {
+        pub fn send_status(&mut self, s: Status) -> anyhow::Result<()>;
+        /// Loads into `dest` (first `dest.part`, then rename), checks size + SHA-256.
+        pub fn fetch(&mut self, what: FileKind, name: &str, dest: &Path, expect_sha256: Option<&str>,
+                     progress: &mut dyn FnMut(u64, u64)) -> anyhow::Result<FileMeta>;
+        pub fn fetch_bytes(&mut self, what: FileKind, name: &str) -> anyhow::Result<Vec<u8>>; // e.g. ModList
+        pub fn ready(self, identity: Identity) -> Result<(Session, Receiver<ClientEvent>), ConnectError>;
+    }
+    pub enum ClientEvent { Peer(PeerEvent), Game(GameMsg), Notice(String), Closed(String) }
+    pub struct Session { pub welcome: Welcome, .. }  // send_game(&self, GameMsg), close(&self)
+    pub enum ConnectError { BadRoomCode, NotLan, Full, Rejected(Reject), Io(..), Proto(..) }
+}
+pub mod ipc {   // bridge launcher <-> mod, 127.0.0.1 only
+    pub enum ModEvent { Connected(ModHello), Game(GameMsg /* peer = target */), Disconnected }
+    pub struct Bridge;
+    impl Bridge {
+        pub fn start(port: u16, token: String) -> anyhow::Result<(Bridge, Receiver<ModEvent>)>; // port 0 = pick a free one
+        pub fn port(&self) -> u16;
+        pub fn set_session(&self, s: sims4friends_proto::Session);   // remembers the state, sends it again after a reconnect
+        pub fn deliver(&self, msg: GameMsg);                     // peer = source
+        pub fn peer_event(&self, e: PeerEvent);
+        pub fn notice(&self, text: &str);
+        pub fn is_connected(&self) -> bool;
+    }
+}
+```
+
+### sims4friends-doctor
+```rust
+pub struct Install { pub game_dir: PathBuf, pub user_dir: PathBuf, pub mods_dir: PathBuf,
+    pub platform: Platform /* Steam{library, appid 1222670} | Ea | Unknown */ }
+pub fn locate(overrides: &Overrides) -> anyhow::Result<Install>;  // user_dir: localised name, newest Options.ini wins
+pub fn game_version(i: &Install) -> Option<String>;               // Game/Bin/Default.ini [Version] gameversion
+pub fn game_build(i: &Install) -> Option<String>;                 // Steam appmanifest buildid
+
+pub enum Severity { Info, Warn, Blocker }
+pub struct Finding { pub id: &'static str, pub severity: Severity, pub text: String, pub fix: Option<Fix> }
+pub enum Fix { /* each variant describes exactly one reversible action */ }
+pub fn diagnose(i: &Install, ctx: &Ctx) -> Vec<Finding>;
+pub fn apply(i: &Install, fix: &Fix, ctx: &Ctx) -> anyhow::Result<String>;  // returns what was done
+
+pub mod modinstall { pub fn install(i:&Install, ts4script:&[u8], cfg:&ModConfig) -> Result<PathBuf>;
+                     pub fn installed_sha256(i:&Install) -> Option<String>; pub fn uninstall(i:&Install) -> Result<()>; }
+pub mod gameupdate { pub fn trigger(i:&Install) -> Result<String>;
+                     pub fn wait_for(i:&Install, want:&str, timeout:Duration, tick:&mut dyn FnMut(&UpdateState)) -> Result<String>;
+                     pub fn game_running() -> bool; }
+pub mod selfupdate { pub fn replace_and_restart(new_exe:&Path, expect_sha256:&str, args:&[OsString]) -> Result<Infallible>;
+                     pub fn cleanup_old(); }
+pub mod saves { pub fn list(i:&Install) -> Vec<SaveInfo>; pub fn newest(i:&Install) -> Option<SaveInfo>;
+                pub fn import(i:&Install, file:&Path) -> Result<SaveInfo>; /* free slot, never overwrites */ }
+pub mod modlist { pub fn scan(mods_dir:&Path) -> Vec<ModEntry>; pub fn diff(local:&[ModEntry], host:&[ModEntry]) -> ModDiff; }
+```
+
+The signatures are an overview and may differ in detail; the code is authoritative.
+
+## The mod (Python)
+
+- Loads `Mods/Sims4Friends/sims4friends.json` (`ModConfig`), connects over TCP to `127.0.0.1:<ipc_port>`, sends `ModHello`,
+  gets `Session`. The network runs in a daemon thread; everything that touches the game is put in a queue and worked off
+  in the game thread. Errors must never crash the game.
+- Host: records what the game sends to its own client and forwards it in `Game` frames; carries out the players'
+  commands.
+- Client: feeds the host's messages into its own game client, sends its own inputs to the host as commands.
+- Channels (`GameMsg.channel`): 1 = host→client game messages, 2 = client→host commands, 3 = control/JSON, 4 = chat.
+
+## Launcher window
+
+- `sims4friends.exe` without a command opens the window (egui/eframe). All console commands remain; `sims4friends konsole`
+  is the guided mode, in the test sandbox also the start without a command.
+- `hosting::run` and `joining::run` run unchanged on a thread of their own in the same process. `ui.rs` is the seam
+  (`Event`, `Question`, `type_command`). `gui/state.rs` holds state and actions, `gui/view.rs` draws, `gui/theme.rs` is
+  colours and building blocks.
+- `say` ends up in the log, "! …" and `ui::alert` additionally as a yellow hint. Pure console tips use
+  `ui::console_only`; `ui::for_window` replaces phrases such as “Ctrl+C”.
+
+## Starting the game, and packs
+
+- `starts.rs` remembers the last start (packs switched off, time) in `sims4friends-packs-off.json`; within 5 minutes
+  nothing is started twice. `play::GameWatch` reports when the game is not running.
+- `sims4friends-packs.json` separates `packs` (confirmed by the game) and `guessed` (only folders seen). If the game
+  suddenly no longer reports most packs, the known list stays until the loss has lasted 24 hours
+  (`OwnPacks::sudden_loss`).
+
+## The household loads by itself
+
+- "Resume game" loads the household from the file with the **newest modification date**, "Load game" always goes through
+  the world map. So `saves::bring_to_front` gives the shared save the newest date before the start. If the save was last
+  saved with a pack that is now missing, the game only opens the list (`SaveSlotData` field 17).
+- **The launcher presses "Resume game"** (`autoload.rs`, Windows only): It reads the picture of the game window, even
+  when it is covered (`PrintWindow`), recognises the menu by its colours and sends the click as a message to the window
+  of `TS4_x64.exe`; the mouse pointer stays where it is. Only the button shows the loading screen until the house is
+  finished.
+- **The fallback is the call inside the program** (`native.py`), if the launcher does not recognise the menu for 10 s.
+  It loads the same way but first shows an empty house, also when it comes later (compared in the game).
+- `native.py` searches memory for the place with which the game calls menu functions by name (shape of the code, must
+  occur exactly once), asks `MainMenu_CanGoDirectToLiveMode` and on yes calls `MainMenu_GoToLiveMode`. The game ships
+  `_ctypes`, not `ctypes`. Nothing in the program is changed.
+- The menu runs on the thread of the game window, the scripts on another one. So the window thread makes the call
+  itself, through `WH_GETMESSAGE` and a few bytes of machine code (`_relay`); Python in there could wait for the
+  scripts.
+- Sequence of the fallback: `Session.resume` from the launcher, `ModState.loading` as the answer.
+- In version 1.130.84.1020: call by name RVA 0xda9e90, registration 0xdae150, GoToLiveMode 0x1fad60.
+
+## Travel
+
+The host intercepts `MSG_TRAVEL_SIMS_TO_ZONE` (239) before it would be streamed to players: Its own game travels, every
+ready player gets the control message `travel` (zone, Sims) and counts as "travelling along". That player's mod releases
+its own world (without `unready`) and creates the same travel situation, so its game travels by itself. Whoever travels
+along gets no `host_away` on leaving the world. On the new lot the host waits (pause as at the start) for everybody who
+travels along until their `ready` comes; they keep their Sim if it travelled along, even if the host now controls it
+itself. If the trip does not start at the player, it sends `unready` and is not expected.
+
+On arrival the host's game makes the first Sim of the travel list active, so on a trip of a player that player's Sim. On
+leaving, the host remembers its own one (`HostCtl.host_sim`) and sets it back if it travelled along. Whoever is assigned
+a Sim without a wish first gets one that stands on the lot.
+
+A player loads the destination from its own save from the start: different objects, Sims in other places in other
+outfits, the old money. So behind its loading screen it gets a complete copy of the host's world:
+
+1. At the player the mod replaces the last loading step (`_HittingTheirMarksState`, `gamehooks._wrap_spin_up`) with one
+   that calls `ClientCtl.copy_begin` shortly before the end: The player becomes active (`early`), sends `ready` with the
+   ids of all visible objects (`view["object_ids"]`) and waits (`copy_wait`, at most `COPY_WAIT` = 120 s). Its own game
+   is muted during this time except for `EARLY_PASS_OPS` (heartbeat, time, camera), otherwise the loading screen never
+   goes away.
+2. The host sends to it only (`only_for`, `gamehooks.copy_world`): deletion of all reported objects, all of the host's
+   objects anew (order as when a client connects), outfits of all Sims, money; then `copied` with the number of the last
+   packet. If the host is not there yet, it asks later with `hello req`, and the player reports again.
+3. Once everything up to this number has arrived, the waiting ends. It is applied at the end of the loading step
+   (`copy_apply`), then the loading screen goes away. What its own game sends after that until “World ready” only gets through with inventory, relationships and the like (`LATE_SHOW_OPS`), not with places or routes.
+
+The host waits for the player until its launcher reports "in the world" (`Session.expected`), but not for a player whose
+game was running and has been quit (lobby detail `lobby::GAME_CLOSED`). Joining again in the middle of the session is
+not a goal: it loads the lot from the start, and the host refuses if it is not its own. Instead everybody loads anew
+(`hosting.rs`, `Reload`), without a button: If somebody quits their game in the middle of the round, everybody gets the
+hint (`Lobby.reloading`), everybody quits their game (the host after saving); once all games are closed, the host reads
+the save in, the players fetch it, and the round ends (`Host::end_round`: `Lobby.started` becomes false, the lobby stays
+locked, nobody gets a `LobbyStart` any more). The host then starts the same lobby once more; the player resets itself at
+the end of the round and only starts when its old game has closed completely.
+
+Pauses: The mod drops windows of the host player (`clock.*` with the handle of a window, `rules.is_modal_pause`) at the
+host while a player is ready, as it always does at the player. The pause button stays.
+
+## Buy mode
+
+- The host needs nothing of its own: what its buy mode does goes to everybody through the stream as object messages.
+- At the player `gamehooks.install_buy_hooks` intercepts the Python functions that buy mode calls (handler `buy`,
+  `ClientCtl.on_buy`): creating and placing also run there (the output is muted), money does not. Once per tick
+  everything goes to the host as `sims4friends.buy` (`wire.encode_buy`); an object that was reset becomes a "move" with
+  its new place.
+- The host (`HostCtl._on_buy`, `gamehooks.buy_closure`) calls the same functions of the game on behalf of the player; a
+  bought object gets the number it already has at the player.
+- Household inventory: the steps `store` and `take`. At the host the same handler hears of every change, whoever makes it
+  (`HostCtl.on_buy_call`), and tells all players (`stock`); their game repeats it (`ClientCtl._stock`).
+  With `ready` a player reports what is in its inventory (`stock_ids`) and gets the difference (`HostCtl._compare_stock`).
+
+## Whose window is it?
+
+- `windows.py` reads which Sim a window concerns; `HostCtl` sends it to the player of this Sim: whoever is the only one
+  to have selected it, otherwise whoever last gave it an order, otherwise the host. Only recipients may answer.
+  References: `GAME_API.md` 8.1 and 8.2.
+- Questions wait for their player, even if that player loads anew or loses the connection. The host only gets them when
+  the player no longer belongs to the session (`HostCtl._belongs`). The exception is the report after a job event: it
+  asks nothing but blocks saving, so the host gets it at once.
+
+## Logs
+
+- A player's launcher and mod send their lines and new error reports of the game to the host (message `Log`,
+  `sharelog.rs`). There is one `sims4friends-log-from-<name>.txt` per player next to the host's own log. What happens
+  after disconnecting does not arrive. The own run before the last is kept as `sims4friends-log-before.txt`.
+- On joining, the launcher also sends the mod lines of the running game from its start (at most 256 KB; nothing if the
+  mod log has not been written for 10 minutes).
+- The mod additionally writes: where the host really put a player's dropped object, saving with its duration, standstill
+  of the game (more than 2 s without a tick in the world), slow ticks of the mod, every 30 s the round trip of a ping to
+  each player (and who does not answer), at the player silence from the host and backlog in applying. Every command of a
+  player gets `done` (result, time at the host); the player logs the whole round trip, for menus also when they arrived
+  and when they were shown. With `ready` the player sends what its game shows after its own loading (money, clock,
+  number of objects, places of the household Sims); the host logs the differences.

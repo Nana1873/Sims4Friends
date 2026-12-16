@@ -1,0 +1,42 @@
+[package]
+name = "sims4friends"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "sims4friends"
+path = "src/main.rs"
+
+[dependencies]
+sims4friends-proto.workspace = true
+sims4friends-lang.workspace = true
+sims4friends-net.workspace = true
+sims4friends-doctor.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+log.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11", "wayland"] }
+rfd = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+egui_kittest = { version = "0.33", features = ["wgpu", "snapshot"] }

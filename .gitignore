@@ -1,0 +1,8 @@
+/target
+*.old
+__pycache__/
+/dist
+/test-runs
+
+tools/gametest/local.env
+CLAUDE.local.md

@@ -1,0 +1,22 @@
+[package]
+name = "sims4friends-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sims4friends-proto.workspace = true
+sims4friends-lang.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+log.workspace = true
+if-addrs.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

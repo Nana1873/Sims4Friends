@@ -1,0 +1,71 @@
+# Game tests
+
+Tests in the real game that can be repeated after a game update. Only one game runs on a PC, so a script plays the other
+side: two simulated players for the host, a simulated host for the player. The rules in `CLAUDE.md` apply (consent of the
+PC's owner, a test copy only, do not save, clean up).
+
+Texts in “…” are log lines of the mod and the launcher. The scripts run the launcher in English (`SIMS4FRIENDS_LANG=en`).
+
+## Preparation
+
+1. Copy `tools/gametest/local.example.env` to `local.env` and fill it in (stays outside the repository).
+2. `cargo build --release -p sims4friends`, exe to `dist/`, then `dist/sims4friends.exe doctor --fix --yes`.
+3. For the player test a recording of the host on the home lot (`sims4friends.record on`), its path in `RECORD`.
+4. Screen 2560×1440 (click positions in `quit.ps1`, pictures in `rec.py` and `shot.ps1`).
+
+## Travel with a copy of the world
+
+```
+bash tools/gametest/host_test.sh
+bash tools/gametest/player_test.sh
+```
+
+- `host_test.sh`: The host keeps its Sim, sends the travelling player the copy and waits for both. Writes `copy.bin` (what
+  the player got) and `host.png`.
+- `player_test.sh`: The game as player travels along; the loading screen waits for the copy from `copy.bin`. Afterwards
+  compare `player.png` with `host.png`: the same Sims, outfits, money. The pictures under `player/` show whether it flickers.
+- Variants: `DELAY=30` (host arrives later, the loading screen stays until then), `NOCOPY=1` (after 120 s it goes on
+  without), `ONLYDEL=1` (deletions only: the lot must be empty).
+
+## Windows of the host do not stop the world
+
+```
+bash tools/gametest/window_test.sh
+```
+
+- The host opens the Esc menu with two simulated players. Expected: “pause by a window of the host skipped” in the log, the data
+  stream to the players goes on, the clock in `window-1.png` and `window-2.png` runs.
+- By hand in addition: click your own Sim (the log shows “Host: own menu after … ms”) and choose "Change
+  outfit …"; the Sims carry on.
+
+Afterwards quit the game without saving and clean up as described in `CLAUDE.md`.
+
+## Loading anew when somebody quits their game
+
+```
+bash tools/gametest/reload_test.sh
+```
+
+- The game as host alone. The host quits its game in the middle of the round (without saving). Expected in the launcher's
+  log: “The host: game closed. Loading anew …”, then the end of the round; after
+  `start` the game starts once more through Steam, the household loads by itself (`reload-2.png`).
+
+## Buy mode
+
+```
+bash tools/gametest/buy_test.sh
+bash tools/gametest/buy_player_test.sh
+```
+
+- `buy_test.sh`: The host gets from a simulated player what that player's buy mode sends (`sims4friends.buy`): buy, move and
+  sell an armchair. Expected in the log: “buy mode of Anna: …” with “created”, “moved”, “removed”; in `buy-1.png` to `buy-3.png` the armchair and the money −160 / +128. For `buy.bin` then by
+  hand: `sims4friends.record on`, F2, buy an armchair with the eyedropper (E) and move it, F1; put the new
+  `sims4friends_record-*.bin` from the mod folder into the work folder as `buy.bin`.
+- `buy_player_test.sh`: The game as player, `buy_answer.py` replays `buy.bin` and answers a purchase with the host's create
+  under the same number. Then by itself: F2, buy an armchair with the eyedropper (E), move it, sell another one (screen
+  positions for the test copy at 2560×1440). Checks “buy mode to the host: create …, place …, funds -160”, “move …” and
+  “funds …, destroy …”; pictures `buy-bought.png` to `buy-sold.png`, exit code 1 if something is missing.
+- `sims4friends.trace on` writes every call of buy mode to the log as “Trace: …”; after a game update this shows whether
+  the game still takes the same ways.
+- `input.ps1` sends to the game only: if the game is not in front, it brings it there, but only if nobody has used mouse or
+  keyboard for a minute; otherwise it stops.

@@ -1,0 +1,168 @@
+# Open points
+
+Quoted texts in “…” are the English texts of launcher and mod.
+
+## What has been tested how
+
+- **Simulated:** in the real game on one PC; the host or the other players were imitated by a script.
+- **Real players:** several people, each with their own game. So far one round: Dec 15, three players over a tunnel, before
+  the changes of Dec 16.
+- ✅ works, 🟡 partly (see the note), ❌ not yet: at most automatic tests. Numbers: the details under “Next”.
+
+| What | Simulated | Real players | Note |
+|---|---|---|---|
+| Lobby, loading, playing, speed changed by players, saving | ✅ | ✅ | saving halts everybody for 1–5 s (5) |
+| Players drag items | ✅ | ✅ | |
+| Travelling together | ✅ | ✅ | |
+| Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods, inventory, relationships |
+| Windows of the host do not stop the world (2) | ✅ | ❌ | |
+| Somebody quits and does not hold up the others (2) | ❌ | ❌ | |
+| Loading anew together in the middle of a round (2) | 🟡 | ❌ | only the host alone |
+| Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | ❌ | |
+| Buy mode: objects only the host knows (3) | 🟡 | ❌ | not those standing on furniture |
+| Household inventory, also for whoever was still loading (3) | ✅ | ❌ | |
+| Household inventory after travelling (3) | ❌ | ❌ | |
+| Undoing a sale: quality and contents come back (3) | 🟡 | ❌ | only a rug |
+| Two players at the same object (3) | ❌ | ❌ | only possible with real players |
+| Windows only at the player they concern | 🟡 | ❌ | choosing a trip: yes. Not: photo, notebook, spellbook, university enrollment, action plans |
+| Windows go to whoever last gave the Sim an order | ❌ | ❌ | |
+| Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | ❌ | ❌ | |
+| Click on a Sim that somebody already controls | ❌ | ❌ | |
+| Job events: travelling along (7), report and medal, promotion (16, 166) | ❌ | ❌ | could not be reproduced |
+| The household loads by itself | 🟡 | ❌ | at the host; not with advertising in the menu, other resolutions or game versions |
+| Loading a household with a pack switched off | ❌ | ❌ | |
+| Texts in the game in English and German | 🟡 | ❌ | console and hints: yes |
+| `bb.`/`build_buy.` commands and Create a Sim blocked for players | ❌ | ❌ | |
+| New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
+| Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
+| Launcher: self-update, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
+| Windows 10 | ❌ | ✅ | a player with the LTSC edition |
+| Linux | ❌ | ❌ | |
+| Long sessions | ❌ | ❌ | |
+
+## Next
+
+In this order. After a test also change the table above.
+
+1. **Sim and world after travelling: a complete copy behind the loading screen.**
+   - Host: keeps its Sim; to a player who reports its list of objects it sends, to that player only: deletion of everything
+     that player's game shows, all of the host's objects anew, outfits of all Sims, money (746 objects in 140 ms).
+   - Player: The loading screen waits for this copy (even if the host arrives 30 s later; after 120 s it goes on without).
+     The copy is applied when the Sims take their places, then the loading screen goes away: no flicker, Sims at the host's
+     positions, the host's outfits and money. Inventory, relationships, traits etc. then come from the player's own game
+     (`LATE_SHOW_OPS`), routes and places do not.
+   - Tools for this test after game updates: `tools/gametest/` (see the README there).
+   - Open: real players (look at outfits from mods and the inventory and relationship panels). The host waits for a
+     player until its launcher reports "in the world", i.e. after its loading screen; with simulated players (without a
+     launcher) it already stops at "ready".
+2. **Host's windows, quitting and loading anew together:**
+   - Windows of the host (Esc menu, "Change outfit", career questions) no longer stop the world while players are ready; the
+     pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
+   - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
+     waited for (lobby: “Game closed” instead of “Game not running”). Checked in the launcher test only.
+   - Loading anew together instead of joining again, without a button: If somebody quits their game in the middle of the
+     round (host: mod gone and game closed; player: lobby detail “Game closed”), everybody gets the hint, the host saves
+     and quits, the others quit without saving. As soon as the game is closed for everybody, the save is read in and handed
+     out, the round ends (`Host::end_round`, `Lobby.started`), the lobby stays locked, and the host presses “Start game”.
+     A player's start waits until its old game has closed completely. No “Start again” in the middle of the round (it would load the old state). Checked in the game as host alone
+     (`tools/gametest/reload_test.sh`: game quit, round ends, `start` starts it once more through Steam, the household
+     loads); with players and a newly saved state only in the launcher test. Open: The game does not quit by itself. If one
+     player never quits, the round does not end; then `unlock`, `lock`, `start`.
+   - If somebody quits their game during a trip, the host still waits for them at the destination (`HostCtl.waiting_ids`:
+     travellers count regardless of `Session.expected`), until `sims4friends.go`.
+   - No more hint because of `clock.build_buy_pause_unpause`.
+   - The host's own menus are measured (“Host: own menu after … ms”, 156 ms in the game). Routine commands
+     (routes, camera, hover, light) appear in the log only once and are counted after that.
+3. **Buy mode (furniture and objects).**
+   - If the host buys, moves or sells, it already reaches everybody through the normal stream (create, place, money,
+     delete).
+   - A player's buy mode keeps running at the player but is muted; every tick its mod sends what the game has called as
+     `sims4friends.buy` (create, place, move, money, remove). The host does it with the same functions of the game, a bought
+     object under the player's number; the answer appears at the player at once, even in buy mode. In the game: armchair
+     bought, moved (a Sim sits down in it), sold, the money of the purchase taken only once. The host checks everything
+     beforehand (money, whether the objects are there) and does all or nothing; with "nothing" the player removes its own
+     copy again and gets “That does not work: …” (checked in the game: no armchair, no money gone, for
+     nobody). An object bought this way belongs to the household. Tests: `tools/gametest/buy_test.sh`,
+     `buy_player_test.sh` (runs through by itself).
+   - **Objects only the host knows** (bought by the host or another player after loading): Without a Python copy of its own
+     the player's buy mode puts them back without a word. New: The host reports new and removed objects (`lend`), the player
+     creates invisible copies (`ClientCtl._lend`). Moving such an object, picking it up again, moving it a second time and
+     selling it works (seen in the game, Dec 16, with the recorded answer of a real host). The same goes for an armchair the
+     player bought itself. The cause of the old fault (second click picked up the room) is in GAME_API 8.3. Not checked:
+     objects only the host knows that stand on furniture (they get no copy).
+     `buy_player_test.sh` still clicks the old positions and presses Delete blindly: check first that the armchair has really
+     been picked up. Note: A click on the floor picks up the room, Delete sells it with its contents; the objects go to the
+     host, floor/walls do not (build mode, at the very end).
+     Also: hanging things from the inventory on walls (pictures, shelves, lamps).
+   - Catalogue, rotating, undo and redo, objects on tables and walls, moving a table with its things: checked in the game
+     (Dec 16). The recorded steps of a player run at a real host give the same operations as the player's own game makes.
+   - To check: If a player holds an object while another buys, rotates or moves something else, it must not jump out of their
+     hand. If two touch the same object, it must not become invisible; plan: the host reserves an object for whoever holds
+     it. Cannot be checked with a recording, so when playing with three. Log lines for this (seen in the game):
+     “Player: buy mode opened/closed”, “Player: in buy mode from the host: place/reset/new/gone <object>” (what the
+     host changes about objects in that time), at the host “X and Y touched object … shortly after each other” (within
+     10 s).
+   - Household inventory: what a player puts in (`store`), takes out (`take`) or sells from it happens at the host; the host
+     reports every change to everybody (`stock`), its own too. Checked in the game (Dec 16) on both sides, the open view
+     changes at once. An object taken out, or brought back by undoing a sale, gets its saved state. Open: whether
+     quality and contents really come back (only checked with a rug and unit tests). What changed while a player was loading,
+     travelling or away it gets when it becomes ready (it reports its list, the host sends the difference). Checked in the
+     game (Dec 16) on both sides, right after the loading screen too; not yet after travelling.
+   - Open: the price comes from the player (the host does not check it); walls and floors (at the very end); moving an object
+     a Sim is using (the host resets it, the Sim stands up).
+4. **Menus at the player** (Dec 15): click to menu mostly 150–500 ms, outliers 1–3 s; the time is `interactions.choices` in
+   the host's game (up to 1.8 s). Compare with the host's new timings at the next test with three.
+5. **Saving** stops everybody for 1–5 s (trips 1–3 s, by hand 4.6 s); players then report “nothing came from the host”.
+6. **First start at a player** (older observation): reported no packs at all; its log now reaches the host.
+7. **Job events when travelling** are unchecked (could not be reproduced in the game).
+
+## After that, in this order
+
+First after the public release: **updates from GitHub.** At the start the launcher looks for a newer release (without
+internet nothing happens) and shows a hint with that version's section of the changelog and a button; never unasked, never
+during a round, and it can be switched off in the settings. The program is replaced the way it is when it comes from the host
+(`selfupdate`). Every release is signed with a key that only the owner of the project has, and the launcher accepts nothing
+else: the checksum on GitHub does not help if the account is taken over. README and ARCHITECTURE then have to say that only
+the search for updates uses the internet; playing stays on private addresses.
+
+No hangs → buy mode: the open points from 3. → comparing mods in the lobby → architecture build mode.
+Details in `SYNC_REQUIREMENTS.md`.
+
+Later: encryption of the game messages on the LAN, Steam as a second way to connect, hosting and joining from the main menu.
+
+Later, after buy mode: **bringing your own Sim.** A player chooses a Sim from their library; it moves into the household at
+the host and stays in the host's save. Approach according to S4OM, not yet checked against the game: the file
+`Tray/*.householdbinary` holds the household as a message the game also reads for households from the Gallery
+(`matchmaking_service.create_candidate_full_sim_info`). To settle: new numbers for Sim and household, at most 8 Sims, custom
+content and packs the host does not have.
+
+Ideas for these (from open source mods, nothing built yet):
+- Architecture build mode: transfer single build steps instead of the whole lot (GAME_API 8.4). Native; find the addresses
+  for each game version by patterns and switch off if they differ.
+- Comparing mods: read script mods that failed to load at the start from `lastException*.txt` and name them in the lobby.
+- The launcher recognises only one other multiplayer mod; it leaves `S4OM.ts4script` and others where they are.
+
+## Known bugs and limits
+
+- When a player becomes ready, the host's mod needs about 0.6 s in that tick (measured in the game): a short jerk at the
+  host. Probably from sending queues and Sim bar again.
+- A player's job event could not be reproduced (`careers.add_career` does not find the detective career under any name
+  tried); unchecked whether the others travel along.
+- If dragging an item out of the world starts and ends at the same moment, it disappeared at the simulated player (also
+  without `lend_object`). Reason unknown, perhaps only the simplified answer of `replay_host.py`.
+- The game once refused `live_drag.start` on a lemon in the host Sim's inventory with 170, reason unknown.
+- SP83 and SP84 have folders, but the game reports them as not available. After a start with packs switched off the launcher
+  lists them as "guessed" again, and the lobby shows too many packs as off.
+- “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
+- If no pack folders are found, this counts as "base game only" and switches off all packs for everybody.
+- In a locked lobby the question of a player who left on purpose stays open until `sims4friends.go`, until unlocking or until
+  the end of the session.
+- `--bind 127.0.0.1` still triggers the firewall prompt, because the search listens more widely (`--no-discovery` helps).
+- If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
+- After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
+- The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it
+  uses the name in the launcher's own language.
+- Version 0.4 and older (S4Together) do not find the renamed settings, backups and mods that were moved aside. Whoever
+  goes back to one has to rename them by hand.
+- EA App: The launcher does not start the game there, it only says what to do.
+- If the self-update breaks off at the wrong moment, the exe is left as `sims4friends.exe.old`; rename it back by hand.

@@ -1,0 +1,36 @@
+# Sourced by the test scripts: settings, the paths, and helpers.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
+[ -f "$HERE/local.env" ] || { echo "tools/gametest/local.env is missing (template: local.example.env)"; exit 1; }
+. "$HERE/local.env"; export HOME_ZONE PLAYER_SIM
+export SIMS4FRIENDS_LANG=en   # the scripts look for the English lines of the launcher
+M="$USER_DIR/Mods/Sims4Friends"; L="$M/sims4friends_mod.log"; EXE="$REPO/dist/sims4friends.exe"
+mkdir -p "$WORK"; cd "$REPO"
+count() { local c; c=$(grep -c "$1" "$L" 2>/dev/null); echo "${c:-0}"; }
+stop_tools() {   # only the test scripts' own python processes
+    powershell -c "Get-CimInstance Win32_Process | ? {\$_.CommandLine -match 'gametest|replay_host' -and \$_.Name -like 'python*'} | % { Stop-Process -Id \$_.ProcessId -Force }"
+}
+quit_game() {   # only at the end of a test: the game this test started
+    if tasklist | grep -qi ts4_x64; then powershell -ExecutionPolicy Bypass -File "$HERE/quit.ps1"; sleep 20; fi
+    if tasklist | grep -qi ts4_x64; then echo "The game is still running (main menu?): quit it by hand"; exit 1; fi
+}
+# Starts the launcher as host on SLOT and waits until the home lot is loaded.
+host_home() {
+    # The other multiplayer mod goes aside first (by its names only); never start the game with it.
+    "$EXE" doctor --fix --yes > /dev/null 2>&1
+    if ls "$USER_DIR/Mods" | grep -i "s4mp\|sims4multiplayer" | grep -viq "^S4MP_logs$"; then
+        echo "S4MP is still in the Mods folder: stopped"; exit 1
+    fi
+    local n0; n0=$(count "World ready (zone $HOME_ZONE")
+    export SIMS4FRIENDS_CONFIG="$WORK/config.json"
+    (python "$HERE/drive.py" "$WORK/launcher.log" "$WORK/cmd" "$EXE" host --name Host --save "$SLOT" --bind 127.0.0.1 \
+        --no-discovery -v > /dev/null 2>&1 &)
+    sleep 7; echo lock >> "$WORK/cmd"; sleep 2; echo start >> "$WORK/cmd"
+    local t=0; until [ "$(count "World ready (zone $HOME_ZONE")" -gt "$n0" ] || [ $t -gt 400 ]; do sleep 3; t=$((t+3)); done
+    [ $t -gt 400 ] && { echo "home lot not loaded"; exit 1; }
+    sleep 5; taskkill //F //IM sims4friends.exe > /dev/null 2>&1; sleep 2
+}
+shot() { powershell -ExecutionPolicy Bypass -File "$HERE/shot.ps1" "$1" "$WORK" > /dev/null 2>&1; }
+# At the start of a test: a running game may be somebody's; do not touch it.
+no_game() {
+    if tasklist | grep -qi ts4_x64; then echo "The Sims 4 is already running: quit it first, then start the test"; exit 1; fi
+}
