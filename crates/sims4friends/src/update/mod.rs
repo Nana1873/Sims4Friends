@@ -27,6 +27,7 @@ use std::process::Command;
 const KEYS: &str = include_str!("../../release-keys.txt");
 const MANIFEST: &str = "update.json";
 const SIGNATURE: &str = "update.sig";
+const DIR_IN_ZIP: &str = "Sims4Friends/";
 const EXE_IN_ZIP: &str = "Sims4Friends/sims4friends.exe";
 /// More than a release will ever have; keeps a wrong answer from filling the memory.
 const MAX_SIZE: u64 = 200_000_000;
@@ -149,9 +150,9 @@ impl Place {
         Ok(release)
     }
 
-    /// Fetches the program of `release`. `progress` hears how many bytes are
-    /// there and stops it by returning false, then there is no program.
-    pub fn fetch(&self, release: &Release, progress: &mut dyn FnMut(u64) -> bool) -> Result<Option<Vec<u8>>> {
+    /// Fetches the program of `release` and the files next to it. `progress` hears
+    /// how many bytes are there and stops it by returning false, then there is nothing.
+    pub fn fetch(&self, release: &Release, progress: &mut dyn FnMut(u64) -> bool) -> Result<Option<Fetched>> {
         let url = format!("{0}/v{1}/Sims4Friends-{1}.zip", self.files, release.version);
         let zip = match http::get(&url, release.zip_size, progress) {
             Ok(zip) => zip,
@@ -165,23 +166,64 @@ impl Place {
         let mut exe = Vec::new();
         zip.by_name(EXE_IN_ZIP)?.take(release.exe_size + 1).read_to_end(&mut exe)?;
         ensure!(sha256_hex(&exe) == release.exe_sha256, "the program in the zip is not the signed one");
-        Ok(Some(exe))
+        let mut beside = Vec::new();
+        for i in 0..zip.len() {
+            let mut file = zip.by_index(i)?;
+            let name = file.name().to_owned();
+            let Some(plain) = name.strip_prefix(DIR_IN_ZIP).filter(|n| is_plain_name(n)) else { continue };
+            if file.is_dir() || name == EXE_IN_ZIP {
+                continue;
+            }
+            let mut bytes = Vec::new();
+            file.by_ref().take(MAX_SIZE + 1).read_to_end(&mut bytes)?;
+            ensure!(bytes.len() as u64 <= MAX_SIZE, "the release is too big");
+            beside.push((plain.to_owned(), bytes));
+        }
+        Ok(Some(Fetched { program: exe, beside }))
     }
 }
 
-/// Puts `program` in the place of `exe` and starts it with `args`. If it does
-/// not start or ends at once, the old one is put back.
-pub fn install(exe: &Path, release: &Release, program: &[u8], args: &[OsString]) -> Result<()> {
+/// What an update brings: the program and the files next to it in the zip
+/// (`LICENSE.txt`, `THIRD-PARTY.txt` …). The zip is checked against the signed
+/// file, so they are as trustworthy as the program.
+pub struct Fetched {
+    pub program: Vec<u8>,
+    beside: Vec<(String, Vec<u8>)>,
+}
+
+/// A file name without folders that cannot point anywhere else.
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':'])
+}
+
+/// Writes the files of an update next to `exe`. Only texts and helpers: a
+/// file that cannot be written is left as it was.
+fn put_beside(exe: &Path, beside: &[(String, Vec<u8>)]) {
+    for (name, bytes) in beside {
+        let path = exe.with_file_name(name);
+        if let Err(e) = std::fs::write(&path, bytes) {
+            log::warn!("update: could not write {}: {e}", path.display());
+        }
+    }
+}
+
+/// Puts the new program in the place of `exe` and starts it with `args`. If it
+/// does not start or ends at once, the old one is put back; otherwise the files
+/// next to it are replaced too.
+pub fn install(exe: &Path, release: &Release, fetched: &Fetched, args: &[OsString]) -> Result<()> {
     let new = sims4friends_doctor::util::with_suffix(exe, selfupdate::TMP_SUFFIX);
-    std::fs::write(&new, program).with_context(|| t!("Could not write {path}", path = new.display()))?;
+    std::fs::write(&new, &fetched.program).with_context(|| t!("Could not write {path}", path = new.display()))?;
     let swapped = selfupdate::swap_and_spawn(exe, &new, &release.exe_sha256, args, &|exe, args| {
         if crate::joining::stays(&mut Command::new(exe).args(args).spawn()?) {
             return Ok(());
         }
         Err(std::io::Error::other(t!("the loaded program ends again at once")))
     });
-    if swapped.is_err() {
-        let _ = std::fs::remove_file(&new);
+    match swapped {
+        Ok(()) => put_beside(exe, &fetched.beside),
+        Err(_) => {
+            let _ = std::fs::remove_file(&new);
+        }
     }
     swapped
 }

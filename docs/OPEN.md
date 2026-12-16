@@ -172,5 +172,4 @@ a DST decoder would be new.
 - Version 0.4 and older (S4Together) do not find the renamed settings, backups and mods that were moved aside. Whoever
   goes back to one has to rename them by hand.
 - EA App: The launcher does not start the game there, it only says what to do.
-- An update from GitHub replaces only the exe, not the texts next to it (`THIRD-PARTY.txt`, `LICENSE.txt`).
 - If the self-update breaks off at the wrong moment, the exe is left as `sims4friends.exe.old`; rename it back by hand.

@@ -28,8 +28,12 @@ fn secret(n: u8) -> SigningKey {
 
 fn zip_with(exe: &[u8]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    zip.start_file(EXE_IN_ZIP, zip::write::SimpleFileOptions::default()).unwrap();
-    zip.write_all(exe).unwrap();
+    let files: [(&str, &[u8]); 4] =
+        [(EXE_IN_ZIP, exe), ("Sims4Friends/LICENSE.txt", b"license"), ("Sims4Friends/sub/x.txt", b"no"), ("elsewhere.txt", b"no")];
+    for (name, bytes) in files {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -95,7 +99,9 @@ fn the_newest_signed_release_is_found_and_fetched() {
     assert!(place.newer_than("0.9.0").unwrap().is_none());
     assert!(place.newer_than("0.10.0").unwrap().is_none());
     let mut seen = 0;
-    assert_eq!(place.fetch(&found, &mut |n| { seen = n; true }).unwrap().as_deref(), Some(&exe[..]));
+    let fetched = place.fetch(&found, &mut |n| { seen = n; true }).unwrap().expect("fetched");
+    assert_eq!(fetched.program, exe);
+    assert_eq!(fetched.beside, vec![("LICENSE.txt".to_owned(), b"license".to_vec())], "only files right next to the program");
     assert_eq!(seen, found.zip_size);
     assert!(place.fetch(&found, &mut |_| false).unwrap().is_none(), "stopped by the player");
 }
@@ -151,10 +157,31 @@ fn a_program_that_does_not_start_is_taken_back() {
     let exe = dir.path().join("sims4friends.exe");
     std::fs::write(&exe, b"old").unwrap();
     let release = Release { exe_sha256: sha256_hex(b"no program"), ..Release::example("0.9.0", "") };
-    assert!(install(&exe, &release, b"no program", &[]).is_err());
-    assert!(install(&exe, &release, b"something else", &[]).is_err());
+    let fetched = |program: &[u8]| Fetched { program: program.to_vec(), beside: vec![("LICENSE.txt".into(), b"new".to_vec())] };
+    assert!(install(&exe, &release, &fetched(b"no program"), &[]).is_err());
+    assert!(install(&exe, &release, &fetched(b"something else"), &[]).is_err());
     assert_eq!(std::fs::read(&exe).unwrap(), b"old");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn the_files_next_to_the_program_are_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("sims4friends.exe");
+    std::fs::write(dir.path().join("LICENSE.txt"), b"old").unwrap();
+    put_beside(&exe, &[("LICENSE.txt".into(), b"new".to_vec()), ("THIRD-PARTY.txt".into(), b"libs".to_vec())]);
+    assert_eq!(std::fs::read(dir.path().join("LICENSE.txt")).unwrap(), b"new");
+    assert_eq!(std::fs::read(dir.path().join("THIRD-PARTY.txt")).unwrap(), b"libs");
+}
+
+#[test]
+fn only_plain_names_are_taken_from_the_zip() {
+    for ok in ["LICENSE.txt", "Clean up after testing.cmd", "..txt"] {
+        assert!(is_plain_name(ok), "{ok}");
+    }
+    for bad in ["", ".", "..", "a/b.txt", "..\\x.txt", "C:x.txt"] {
+        assert!(!is_plain_name(bad), "{bad}");
+    }
 }
 
 #[cfg(windows)]
