@@ -84,6 +84,11 @@ impl Desk {
         self.steps();
     }
 
+    /// A button that is there and not greyed out.
+    fn can_press(&self, label: &str) -> bool {
+        self.harness.query_by_role_and_label(egui::accesskit::Role::Button, label).is_some_and(|b| !egui_kittest::kittest::NodeT::accesskit_node(&b).is_disabled())
+    }
+
     fn shows(&self, text: &str) -> bool {
         self.harness.query_by_label(text).is_some()
     }
@@ -175,14 +180,14 @@ fn start_view_chooses_a_save_and_a_host() {
 #[test]
 fn lobby_of_the_host() {
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Host, 0, lobby(false, [Ready, Ready, Syncing]))));
-    assert!(desk.shows("2 of 3 ready") && desk.shows("Your address") && desk.shows("Lock lobby"));
+    assert!(desk.shows("2 of 3 ready") && desk.shows("YOUR ADDRESS") && desk.shows("Lock lobby"));
     desk.picture("lobby-open");
     let g = desk.harness.state_mut();
     g.take(Event::Lobby { lobby: lobby(true, [Ready, Ready, Ready]), me: 0 });
     g.take(Event::Alert("Ben lost the connection.".into()));
     g.take(Event::Line("Waiting for the start.".into()));
     desk.steps();
-    assert!(desk.shows("Start game") && desk.shows("Unlock") && !desk.shows("Your address"));
+    assert!(desk.shows("Start game") && desk.shows("Unlock") && !desk.shows("YOUR ADDRESS"));
     assert!(desk.shows("Seasons, Vampires are off this time"));
     desk.picture("lobby-locked");
     desk.click("×");
@@ -191,7 +196,7 @@ fn lobby_of_the_host() {
     desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::Lobby { lobby: lobby(true, [InWorld, InWorld, InGame]), me: 0 });
     desk.steps();
-    assert!(desk.shows("Game paused, waiting for Cem") && !desk.shows("Resync save"));
+    assert!(desk.shows("Game paused, waiting for Cem") && !desk.can_press("Resync save"));
     desk.click("⏵ Log");
     desk.picture("session-running");
     desk.click("End session");
@@ -221,14 +226,15 @@ fn lobby_of_a_joining_player() {
 #[test]
 fn mods_that_did_not_load_are_named_here_and_counted_for_others() {
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Host, 0, lobby(true, [InGame, InGame, InGame]))));
-    assert!(!desk.shows("1 mod did not load") && !desk.shows("Ben: 2 mods did not load"));
+    assert!(!desk.shows("1 mod did not load") && !desk.shows("2 mods did not load"));
     let mut l = lobby(true, [InGame, InGame, InGame]);
     l.players[1].detail = "Save missing; 2 mods did not load".into();
     desk.harness.state_mut().take(Event::Lobby { lobby: l, me: 0 });
     desk.harness.state_mut().take(Event::FailedMods(packs(&["uicheats.ts4script"])));
     desk.steps();
     assert!(desk.shows("1 mod did not load") && desk.shows("uicheats.ts4script. An update for this version of the game may be needed."));
-    assert!(desk.shows("Ben: 2 mods did not load"));
+    // Of the others only how many, as a mark next to the name.
+    assert!(desk.shows("2 mods did not load") && !desk.shows("Ben: 2 mods did not load"));
     desk.picture("mods-not-loaded");
     desk.harness.state_mut().take(Event::FailedMods(Vec::new()));
     desk.steps();
@@ -264,6 +270,31 @@ fn questions_go_back_to_the_session() {
     assert!(desk.gui().question.is_none());
 }
 
+/// A problem with the installation, and a full lobby.
+#[test]
+fn a_problem_and_a_full_lobby() {
+    let mut desk = Desk::new(|g| {
+        g.findings = Some(vec![Finding {
+            id: "firewall.rule_missing",
+            severity: Severity::Blocker,
+            text: "rule missing".into(),
+            fix: Some(Fix::AddFirewallRule { program: "sims4friends.exe".into(), replace: false }),
+        }]);
+    });
+    assert!(desk.shows("Open lobby") && desk.shows("Fix") && desk.shows("Firewall rule missing"));
+    desk.picture("start-problem");
+    let mut l = lobby(true, [Ready, Ready, Syncing]);
+    for (n, name) in ["Dana", "Eve", "Finn", "Gus", "Hana", "Ivo"].into_iter().enumerate() {
+        l.players.push(player(3 + n as u16, name, Ready, &["EP01", "EP05"], true));
+    }
+    let mut s = session(Role::Host, HOST_PEER, l);
+    s.mods = Some(ModNews { extra: packs(&["UI/uicheats.ts4script"]), ..ModNews::default() });
+    desk.harness.state_mut().session = Some(s);
+    desk.steps();
+    assert!(desk.shows("Start game"));
+    desk.picture("lobby-full");
+}
+
 #[test]
 fn checks_and_settings() {
     let problem = |id, text: &str, fix| Finding { id, severity: Severity::Blocker, text: text.into(), fix: Some(fix) };
@@ -278,9 +309,21 @@ fn checks_and_settings() {
     assert_eq!(super::checks::fixable(desk.gui().findings.as_deref().unwrap()), vec![Fix::InstallMod]);
     desk.picture("checks");
     desk.click("Close");
+    // The state at the lower end of the bar opens it again.
+    desk.click("Check installation");
+    assert!(matches!(desk.gui().dialog, Some(Dialog::Checks)));
+    desk.click("Close");
+    // Packs show as tiles in the settings.
+    let g = desk.harness.state_mut();
+    let game = g.globals.game_dir.clone().unwrap();
+    for code in ["EP01", "EP05", "GP04", "SP18"] {
+        std::fs::create_dir_all(game.join(code)).unwrap();
+    }
+    g.reload_saves();
     desk.click("Settings");
     assert!(matches!(&desk.gui().dialog, Some(Dialog::Settings(SettingsDraft { name, .. })) if name == "Anna"));
     assert!(desk.shows("Source code") && desk.shows("License (GPL 3.0 or later)") && desk.shows("Report a problem"));
+    assert!(desk.shows("Seasons") && desk.shows("Paranormal Stuff"));
     desk.picture("settings");
 }
 
@@ -328,11 +371,11 @@ fn the_save_is_offered_again_only_while_somebody_lacks_it_outside_a_round() {
     let missing = lobby(true, [Ready, Ready, Syncing]);
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Host, HOST_PEER, missing)));
     desk.steps();
-    assert!(desk.shows("Resync save"));
+    assert!(desk.can_press("Resync save"));
     // In a running round the players get the host's state live.
     desk.harness.state_mut().take(Event::Started);
     desk.steps();
-    assert!(!desk.shows("Resync save"));
+    assert!(desk.shows("Resync save") && !desk.can_press("Resync save"));
 }
 
 #[test]
@@ -533,11 +576,11 @@ fn german_window() {
     desk.picture("lobby-player");
 
     let mut l = lobby(true, [InGame, InGame, InGame]);
-    l.players[1].detail = "2 mods did not load".into();
+    l.players[1].detail = "3 mods did not load".into();
     desk.harness.state_mut().session = Some(session(Role::Host, 0, l));
     desk.harness.state_mut().take(Event::FailedMods(packs(&["uicheats.ts4script", "bed.ts4script"])));
     desk.steps();
-    assert!(desk.shows("2 Mods wurden nicht geladen") && desk.shows("Ben: 2 Mods wurden nicht geladen"));
+    assert!(desk.shows("2 Mods wurden nicht geladen") && desk.shows("3 Mods wurden nicht geladen"));
     desk.picture("mods-not-loaded");
 
     desk.harness.state_mut().session = Some(session(Role::Host, 0, lobby(false, [Ready; 3])));
@@ -548,7 +591,7 @@ fn german_window() {
     desk.harness.state_mut().session = None;
     desk.harness.state_mut().dialog = Some(Dialog::Checks);
     desk.steps();
-    assert!(desk.shows("Neu prüfen") && desk.shows("Regel vorhanden"));
+    assert!(desk.shows("Regel vorhanden") && !desk.shows("Neu prüfen"));
     desk.picture("checks");
     desk.harness.state_mut().open_settings();
     desk.steps();

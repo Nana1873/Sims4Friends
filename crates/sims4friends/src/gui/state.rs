@@ -194,7 +194,7 @@ pub struct Gui {
     pub app: Result<Arc<App>, String>,
     /// Read with the saves, not per frame.
     version: String,
-    pack_count: usize,
+    own_packs: Vec<String>,
     pub tab: Tab,
     pub saves: Vec<SaveInfo>,
     /// Names the game shows for the saves, read once per state of the file.
@@ -258,7 +258,7 @@ impl Gui {
             cfg,
             app,
             version: String::new(),
-            pack_count: 0,
+            own_packs: Vec::new(),
             saves: Vec::new(),
             names: HashMap::new(),
             save: None,
@@ -311,7 +311,7 @@ impl Gui {
 
     pub fn reload_saves(&mut self) {
         self.version = self.app.as_ref().map(|a| a.game_version()).unwrap_or_default();
-        self.pack_count = self.app.as_ref().map(|a| play::own_packs(a).all().len()).unwrap_or(0);
+        self.own_packs = self.app.as_ref().map(|a| play::own_packs(a).all()).unwrap_or_default();
         self.saves = self.app.as_ref().map(|a| saves::list(&a.install)).unwrap_or_default();
         for s in &self.saves {
             self.names.entry((s.path.clone(), s.modified)).or_insert_with(|| savename::display_name(&s.path));
@@ -525,6 +525,8 @@ impl Gui {
         if self.session.is_some() {
             return;
         }
+        // Typed in on the start page.
+        self.cfg.name = clean_name(&self.cfg.name);
         self.save_config();
         self.log.clear();
         self.dialog = None;
@@ -833,7 +835,12 @@ impl Gui {
 
     /// Number of packs the player owns as far as known.
     pub fn own_pack_count(&self) -> usize {
-        self.pack_count
+        self.own_packs.len()
+    }
+
+    /// The codes of the packs the player owns as far as known.
+    pub fn own_packs(&self) -> &[String] {
+        &self.own_packs
     }
 }
 

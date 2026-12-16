@@ -1,16 +1,17 @@
-//! Draws the window: start view (host / join), lobby, and the dialogs.
+//! Draws the window: a bar on the left, and next to it the start pages (host,
+//! join, settings) or the lobby; the dialogs on top.
 
 use super::checks;
 use super::state::{packs_off, shown_address, Dialog, Folder, Gui, Session, Tab};
-use super::theme::{self, Cell, Row, BAD, BODY, GOOD, LINE, MUTED, SMALL, TEXT, WARN};
+use super::theme::{self, Cell, Icon, Note, Row, BAD, BODY, EDGE, GOOD, LINE, MUTED, SMALL, SOFT, WARN};
 use crate::packnames;
 use crate::play::RESUME;
 use crate::system::LauncherSystem;
 use crate::ui::{size_text, Ask, SAVE_PROGRESS};
 use crate::lobby;
 use eframe::egui::{
-    self, Align, CentralPanel, Context, Frame, Layout, Margin, Modal, RichText, ScrollArea, SidePanel, Stroke,
-    TopBottomPanel, Ui, Vec2,
+    self, Align, CentralPanel, Color32, Context, Frame, Layout, Margin, Modal, RichText, ScrollArea, Sense, SidePanel, Stroke,
+    TopBottomPanel, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType,
 };
 use sims4friends_doctor::System;
 use sims4friends_lang::{in_game, t, ts, Language};
@@ -19,8 +20,9 @@ use sims4friends_proto::{Lobby, LobbyPlayer, PlayerState, Role, HOST_PEER};
 use std::cmp::Ordering;
 use std::time::SystemTime;
 
-const SIDE: f32 = 410.0;
-const EDGE: i8 = 18;
+const RAIL_WIDTH: f32 = 216.0;
+/// The labels in front of the settings.
+const LABELS: f32 = 190.0;
 const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
 const LICENSE: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
 
@@ -36,7 +38,11 @@ pub fn show(gui: &mut Gui, ctx: &Context) {
 /// The window title for the current view.
 pub fn window_title(gui: &Gui) -> String {
     let Some(s) = &gui.session else { return "Sims4Friends".into() };
-    let what = match (s.role, s.started, s.locked()) {
+    format!("Sims4Friends – {}", session_title(s))
+}
+
+fn session_title(s: &Session) -> String {
+    match (s.role, s.started, s.locked()) {
         (_, true, _) => t!("Session running"),
         (Role::Client, ..) => match s.host_name() {
             Some(host) => t!("{host}’s lobby", host),
@@ -44,12 +50,23 @@ pub fn window_title(gui: &Gui) -> String {
         },
         (_, _, true) => t!("Lobby locked"),
         _ => "Lobby".to_string(),
-    };
-    format!("Sims4Friends – {what}")
+    }
 }
 
-fn bare(left: i8, right: i8, top: i8, bottom: i8) -> Frame {
-    Frame::new().fill(theme::GROUND).inner_margin(Margin { left, right, top, bottom })
+fn rail_frame() -> Frame {
+    Frame::new().fill(theme::RAIL).inner_margin(Margin { left: 12, right: 12, top: 18, bottom: 18 })
+}
+
+fn page_frame() -> Frame {
+    Frame::new().fill(theme::GROUND).inner_margin(Margin { left: EDGE, right: EDGE, top: 22, bottom: 10 })
+}
+
+fn rail(ctx: &Context, add: impl FnOnce(&mut Ui)) {
+    SidePanel::left("rail").exact_width(RAIL_WIDTH).resizable(false).frame(rail_frame()).show(ctx, |ui| {
+        theme::logo(ui);
+        ui.add_space(12.0);
+        add(ui);
+    });
 }
 
 /// False for a moment after the thing called `key` changed to `value`: a double
@@ -75,93 +92,108 @@ fn right(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 // --------------------------------------------------------------------- start
 
 fn start_view(gui: &mut Gui, ctx: &Context) {
-    TopBottomPanel::top("tabs").show_separator_line(false).frame(bare(EDGE, EDGE, 8, 0)).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 26.0;
-            for (tab, text) in [(Tab::Host, ts!("Host a game")), (Tab::Join, ts!("Join"))] {
-                let on = gui.tab == tab;
-                let label = if on {
-                    RichText::new(text).font(theme::bold(17.5)).color(TEXT)
-                } else {
-                    RichText::new(text).size(17.5).color(MUTED)
-                };
-                let r = ui.add(egui::Button::new(label).frame(false).min_size(Vec2::new(0.0, 44.0)));
-                if on {
-                    ui.painter().hline(r.rect.x_range(), r.rect.bottom() - 1.0, Stroke::new(3.0, GOOD));
-                }
-                if r.clicked() {
-                    gui.tab = tab;
+    let settings = matches!(gui.dialog, Some(Dialog::Settings(_)));
+    rail(ctx, |ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        for (tab, icon, text) in [(Tab::Host, Icon::Host, ts!("Host a game")), (Tab::Join, Icon::Join, ts!("Join"))] {
+            if theme::nav(ui, icon, text, !settings && gui.tab == tab, None).clicked() {
+                gui.tab = tab;
+                if settings {
+                    gui.dialog = None;
                 }
             }
-            right(ui, |ui| {
-                if ui.add(egui::Button::new(theme::muted(ts!("Settings"))).frame(false)).clicked() {
-                    gui.open_settings();
-                }
-                if let Some(new) = &gui.update {
-                    ui.add_space(10.0);
-                    let text = RichText::new(t!("New version {version}", version = &new.version)).color(GOOD);
-                    if ui.add(egui::Button::new(text).frame(false)).clicked() {
-                        gui.dialog = Some(Dialog::Update);
-                    }
-                }
-            });
-        });
-        ui.painter().hline(ui.max_rect().x_range(), ui.min_rect().bottom(), Stroke::new(1.0, LINE));
-    });
-    TopBottomPanel::bottom("ready").frame(bare(EDGE, EDGE, 4, 4)).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 22.0;
-            let mut dots: Vec<(egui::Color32, String)> = match &gui.app {
-                Ok(_) => checks::readiness(gui.findings.as_deref(), gui.tab == Tab::Host)
-                    .into_iter()
-                    .map(|(c, t)| (c, t.to_string()))
-                    .collect(),
-                Err(_) => vec![(BAD, t!("Game not found"))],
-            };
-            if let (Tab::Join, Some((name, Ordering::Less))) = (gui.tab, host_version(gui)) {
-                if let Some(first) = dots.first_mut() {
-                    *first = (WARN, t!("Game too old for {name}", name));
+        }
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            installation(gui, ui, true);
+            ui.add_space(6.0);
+            if theme::nav(ui, Icon::Settings, ts!("Settings"), settings, None).clicked() && !settings {
+                gui.open_settings();
+            }
+            if let Some(new) = &gui.update {
+                let text = t!("New version {version}", version = &new.version);
+                if theme::nav(ui, Icon::Update, &text, false, Some(GOOD)).clicked() {
+                    gui.dialog = Some(Dialog::Update);
                 }
             }
-            for (color, text) in dots {
-                theme::dot(ui, color, &text, TEXT);
-            }
-            right(ui, |ui| {
-                if gui.app.is_ok() && ui.link(ts!("Check installation")).clicked() {
-                    gui.open_checks();
-                }
-            });
         });
     });
-    SidePanel::right("form")
-        .exact_width(SIDE)
-        .resizable(false)
-        .show_separator_line(false)
-        .frame(bare(0, EDGE, 14, 14))
-        .show(ctx, |ui| {
-            theme::card().show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                let width = ui.available_width();
-                match gui.tab {
-                    Tab::Host => host_form(gui, ui, width),
-                    Tab::Join => join_form(gui, ui, width),
-                }
-            });
+    if settings {
+        settings_page(gui, ctx);
+        return;
+    }
+    TopBottomPanel::bottom("bar").show_separator_line(false).frame(theme::bottom_bar()).show(ctx, |ui| {
+        ui.horizontal(|ui| match gui.tab {
+            Tab::Host => host_bar(gui, ui),
+            Tab::Join => join_bar(gui, ui),
         });
-    CentralPanel::default().frame(bare(EDGE, 14, 14, 14)).show(ctx, |ui| {
-        list_card(ui, |ui| match gui.tab {
-            Tab::Host => save_list(gui, ui),
-            Tab::Join => host_list(gui, ui),
-        });
+    });
+    CentralPanel::default().frame(page_frame()).show(ctx, |ui| match gui.tab {
+        Tab::Host => {
+            theme::page_title(ui, ts!("Host a game"), "");
+            ui.add_space(12.0);
+            ui.horizontal(|ui| labelled_field(ui, ts!("Your name"), &mut gui.cfg.name, 260.0, ""));
+            ui.add_space(10.0);
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| save_list(gui, ui));
+        }
+        Tab::Join => join_page(gui, ui),
     });
 }
 
-/// The big card on the left: fills the space and scrolls.
-fn list_card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    theme::card().inner_margin(10).show(ui, |ui| {
-        ui.set_min_size(ui.available_size());
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, add);
-    });
+/// The state of the installation at the lower end of the bar; outside a
+/// session a click on it shows the details, and a button fixes what is wrong.
+fn installation(gui: &mut Gui, ui: &mut Ui, start: bool) {
+    let hosting = gui.session.as_ref().map_or(gui.tab == Tab::Host, |s| s.role == Role::Host);
+    let mut dots: Vec<(Color32, String)> = match &gui.app {
+        Ok(_) => checks::readiness(gui.findings.as_deref(), hosting).into_iter().map(|(c, t)| (c, t.to_string())).collect(),
+        Err(_) => vec![(BAD, t!("Game not found"))],
+    };
+    let settings = matches!(gui.dialog, Some(Dialog::Settings(_)));
+    if let (true, false, Tab::Join, Some((name, Ordering::Less))) = (start, settings, gui.tab, host_version(gui)) {
+        if let Some(first) = dots.first_mut() {
+            *first = (WARN, t!("Game too old for {name}", name));
+        }
+    }
+    let bad = dots.iter().any(|(c, _)| *c == BAD);
+    let trouble = bad || dots.iter().any(|(c, _)| *c == WARN);
+    let fixable = start && trouble && gui.findings.as_deref().is_some_and(|f| !checks::fixable(f).is_empty());
+    let card = match (bad, trouble) {
+        (true, _) => theme::card().fill(Color32::from_rgb(0x33, 0x26, 0x2a)).stroke(Stroke::new(1.0, Color32::from_rgb(0x5c, 0x3a, 0x3a))),
+        (_, true) => theme::card().fill(Color32::from_rgb(0x2c, 0x28, 0x20)).stroke(Stroke::new(1.0, Color32::from_rgb(0x4a, 0x3f, 0x2a))),
+        _ => theme::card(),
+    };
+    let clickable = start && gui.app.is_ok();
+    let mut fix = false;
+    let sense = if clickable { Sense::click() } else { Sense::hover() };
+    // The bar fills this end from the bottom up: the last line first.
+    let shown = ui.scope_builder(UiBuilder::new().sense(sense), |ui| card.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.spacing_mut().interact_size.y = 22.0;
+        if fixable {
+            let width = ui.available_width();
+            fix = theme::main_button(ui, ts!("Fix"), !gui.checking, width).clicked();
+            ui.add_space(2.0);
+        }
+        for (color, text) in dots.iter().rev() {
+            theme::dot_line(ui, *color, text);
+        }
+    }));
+    if clickable {
+        let response = shown.response;
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, ts!("Check installation")));
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if response.on_hover_text(ts!("Check installation")).clicked() && !fix {
+            gui.dialog = None;
+            gui.open_checks();
+        }
+    }
+    if fix {
+        gui.fix_notes.clear();
+        gui.fix_all();
+        gui.dialog = Some(Dialog::Checks);
+    }
 }
 
 fn save_list(gui: &mut Gui, ui: &mut Ui) {
@@ -169,18 +201,35 @@ fn save_list(gui: &mut Gui, ui: &mut Ui) {
         .saves
         .iter()
         .map(|s| Row {
-            cells: vec![Cell::Strong(gui.save_title(s).to_string()), Cell::Text(local_time(s.modified)), Cell::Text(size_text(s.size))],
+            cells: vec![Cell::Strong(gui.save_title(s).to_string()), Cell::Text(local_time(s.modified)), Cell::Soft(size_text(s.size))],
             hint: format!("{}.save", s.slot),
         })
         .collect();
     let chosen = gui.saves.iter().position(|s| Some(&s.slot) == gui.save.as_ref());
     let head = [ts!("Save"), ts!("Changed"), ts!("Size")];
-    if let Some(n) = theme::table(ui, "saves", &head, &[0.42, 0.36, 0.22], &rows, Some(chosen)) {
+    if let Some(n) = theme::table(ui, "saves", &head, &[0.48, 0.32, 0.20], &rows, Some(chosen)) {
         gui.save = Some(gui.saves[n].slot.clone());
     }
     if rows.is_empty() {
         empty(ui, ts!("No save found"));
     }
+}
+
+fn host_bar(gui: &mut Gui, ui: &mut Ui) {
+    let chosen = gui.saves.iter().find(|s| Some(&s.slot) == gui.save.as_ref());
+    let save = chosen.map_or(ts!("no save"), |s| gui.save_title(s)).to_string();
+    let mut facts = vec![(t!("Save"), save)];
+    if !gui.game_version().is_empty() {
+        facts.push((t!("Version"), gui.game_version().to_string()));
+        facts.push((t!("Packs"), gui.own_pack_count().to_string()));
+    }
+    let enabled = gui.can_host();
+    right(ui, |ui| {
+        if theme::main_button(ui, ts!("Open lobby"), enabled, 0.0).clicked() {
+            gui.host();
+        }
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| theme::facts(ui, &facts));
+    });
 }
 
 /// The chosen host's name and how our game version compares to theirs.
@@ -194,13 +243,65 @@ fn compare(gui: &Gui, theirs: &str) -> Option<Ordering> {
     (!ours.is_empty() && !theirs.is_empty()).then(|| cmp_versions(ours, theirs))
 }
 
+fn join_page(gui: &mut Gui, ui: &mut Ui) {
+    theme::page_title(ui, ts!("Join"), "");
+    ui.add_space(12.0);
+    // Fields, button and check box line up at the bottom.
+    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 64.0), Layout::left_to_right(Align::Max), |ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        labelled_field(ui, ts!("Your name"), &mut gui.cfg.name, 180.0, "");
+        labelled_field(ui, ts!("IP address"), &mut gui.cfg.join_addr, 200.0, ts!("The host's LAN or WireGuard address, as shown in their lobby."));
+        if theme::button(ui, ts!("Search")).clicked() {
+            gui.search();
+        }
+        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 40.0), Layout::right_to_left(Align::Center), |ui| {
+            theme::checkbox(ui, &mut gui.cfg.sync_mods, ts!("Copy missing mods from the host"))
+                .on_hover_text(ts!("Mod files you lack or that differ from the host's are copied. Nothing is deleted."));
+        });
+    });
+    ui.add_space(10.0);
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        host_list(gui, ui);
+        let mut notes = Vec::new();
+        match host_version(gui) {
+            Some((name, Ordering::Less)) => {
+                let theirs = gui.chosen_host().map(|f| f.announce.game_version.clone()).unwrap_or_default();
+                let text = t!("To join, your game has to be updated from {ours} to {theirs}.", ours = gui.game_version(), theirs);
+                notes.push(Note::warn(t!("{name} has a newer version", name), text));
+            }
+            Some((name, Ordering::Greater)) => {
+                let text = t!("{name} has to update the game first.", name);
+                notes.push(Note::warn(t!("{name} has an older version", name), text));
+            }
+            _ => {}
+        }
+        if !notes.is_empty() {
+            ui.add_space(14.0);
+            theme::notes(ui, "join", &notes);
+        }
+    });
+}
+
+/// A field with its label above it; in a row, the fields line up at the bottom.
+fn labelled_field(ui: &mut Ui, label: &str, value: &mut String, width: f32, hint: &str) {
+    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let id = ui.label(theme::muted(label).size(SMALL)).id;
+        let field = theme::input(ui, value, width).labelled_by(id);
+        if !hint.is_empty() {
+            field.on_hover_text(hint);
+        }
+    });
+}
+
 fn host_list(gui: &mut Gui, ui: &mut Ui) {
     let rows: Vec<Row> = gui
         .found
         .iter()
         .map(|f| {
             let version = match compare(gui, &f.announce.game_version) {
-                None => Cell::Text(t!("unknown")),
+                None => Cell::Soft(t!("unknown")),
                 Some(Ordering::Equal) => Cell::Dot(GOOD, t!("like yours")),
                 Some(Ordering::Less) => Cell::Dot(WARN, t!("newer")),
                 Some(Ordering::Greater) => Cell::Dot(WARN, t!("older")),
@@ -210,7 +311,7 @@ fn host_list(gui: &mut Gui, ui: &mut Ui) {
                     Cell::Strong(f.announce.name.clone()),
                     Cell::Text(shown_address(f)),
                     version,
-                    Cell::Text(t!("{n} of {all}", n = f.announce.players, all = sims4friends_proto::MAX_CLIENTS + 1)),
+                    Cell::Soft(t!("{n} of {all}", n = f.announce.players, all = sims4friends_proto::MAX_CLIENTS + 1)),
                 ],
                 hint: f.announce.game_version.clone(),
             }
@@ -226,111 +327,235 @@ fn host_list(gui: &mut Gui, ui: &mut Ui) {
     }
 }
 
+fn join_bar(gui: &mut Gui, ui: &mut Ui) {
+    let facts: Vec<(String, String)> = match gui.chosen_host() {
+        Some(f) if !f.announce.game_version.is_empty() => {
+            vec![(t!("Host"), f.announce.name.clone()), (t!("Version"), f.announce.game_version.clone())]
+        }
+        Some(f) => vec![(t!("Host"), f.announce.name.clone())],
+        None => Vec::new(),
+    };
+    let enabled = gui.can_join();
+    right(ui, |ui| {
+        let join = theme::main_button(ui, ts!("Join"), enabled, 0.0);
+        let join = if gui.cfg.join_addr.trim().is_empty() {
+            join.on_disabled_hover_text(ts!("Enter the host's address or pick a lobby first."))
+        } else {
+            join
+        };
+        if join.clicked() {
+            gui.join();
+        }
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| theme::facts(ui, &facts));
+    });
+}
+
 fn empty(ui: &mut Ui, text: &str) {
     ui.add_space(16.0);
     ui.horizontal(|ui| {
-        ui.add_space(12.0);
+        ui.add_space(14.0);
         ui.add(egui::Label::new(theme::muted(text)).wrap());
     });
 }
 
-/// The main button at the lower end of the form.
-fn bottom_button(ui: &mut Ui, text: &str, enabled: bool, width: f32) -> bool {
-    ui.with_layout(Layout::bottom_up(Align::Min), |ui| theme::main_button(ui, text, enabled, width).clicked()).inner
-}
+// ------------------------------------------------------------------ settings
 
-/// A field with a button to its right; returns whether the button was clicked.
-fn field_and_button(ui: &mut Ui, label: &str, value: &mut String, button: &str, width: f32) -> bool {
-    let id = ui.label(theme::muted(label)).id;
-    ui.horizontal(|ui| {
-        let mut clicked = false;
-        ui.allocate_ui_with_layout(Vec2::new(width, 40.0), Layout::right_to_left(Align::Center), |ui| {
-            clicked = theme::button(ui, button).clicked();
-            let rest = ui.available_width();
-            theme::input(ui, value, rest).labelled_by(id);
-        });
-        clicked
+/// A line of the settings: the label in a column of its own.
+fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui, egui::Id) -> R) -> R {
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(LABELS, 40.0), Sense::hover());
+        let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+        let id = child.add(egui::Label::new(theme::muted(label)).wrap()).id;
+        ui.add_space(6.0);
+        ui.vertical(|ui| add(ui, id)).inner
     })
     .inner
 }
 
-fn host_form(gui: &mut Gui, ui: &mut Ui, width: f32) {
-    let chosen = gui.saves.iter().find(|s| Some(&s.slot) == gui.save.as_ref());
-    let save = chosen.map_or(ts!("no save"), |s| gui.save_title(s)).to_string();
-    let mut facts = vec![(t!("Save"), save)];
-    if !gui.game_version().is_empty() {
-        facts.push((t!("Version"), gui.game_version().to_string()));
-        facts.push((t!("Packs"), gui.own_pack_count().to_string()));
-    }
-    theme::title(ui, ts!("Your lobby"));
-    theme::facts(ui, &facts);
-    if bottom_button(ui, ts!("Open lobby"), gui.can_host(), width) {
-        gui.host();
-    }
+/// A line between the parts of the settings.
+fn divider(ui: &mut Ui) {
+    ui.add_space(6.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, LINE));
+    ui.add_space(6.0);
 }
 
-fn join_form(gui: &mut Gui, ui: &mut Ui, width: f32) {
-    if field_and_button(ui, ts!("IP address"), &mut gui.cfg.join_addr, ts!("Search"), width) {
-        gui.search();
+fn settings_page(gui: &mut Gui, ctx: &Context) {
+    enum Do {
+        Save,
+        Cancel,
+        Search,
+        Pick(Folder, String),
+        Open(String),
     }
-    ui.checkbox(&mut gui.cfg.sync_mods, ts!("Copy missing mods from the host"));
-    match host_version(gui) {
-        Some((name, Ordering::Less)) => {
-            let theirs = gui.chosen_host().map(|f| f.announce.game_version.clone()).unwrap_or_default();
-            let text = t!("To join, your game has to be updated from {ours} to {theirs}.", ours = gui.game_version(), theirs);
-            theme::note(ui, true, &t!("{name} has a newer version", name), &text);
+    let mut action = None;
+    TopBottomPanel::bottom("settings-bar").show_separator_line(false).frame(theme::bottom_bar()).show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            right(ui, |ui| {
+                if theme::main_button(ui, ts!("Save settings"), true, 0.0).clicked() {
+                    action = Some(Do::Save);
+                }
+                if theme::button(ui, ts!("Cancel")).clicked() {
+                    action = Some(Do::Cancel);
+                }
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.label(RichText::new(format!("Sims4Friends {}", env!("CARGO_PKG_VERSION"))).font(theme::bold(SMALL)));
+                        for (text, url) in [
+                            (ts!("Report a problem"), format!("{SOURCE}/issues")),
+                            (ts!("Source code"), SOURCE.to_string()),
+                            (ts!("License (GPL 3.0 or later)"), LICENSE.to_string()),
+                        ] {
+                            ui.label(theme::muted("·").size(SMALL));
+                            if ui.link(RichText::new(text).size(SMALL)).on_hover_text(&url).clicked() {
+                                action = Some(Do::Open(url));
+                            }
+                        }
+                    });
+                    let notice = ts!("Free software, without any warranty. Not by Electronic Arts or Maxis.");
+                    ui.add(egui::Label::new(RichText::new(notice).size(SMALL).color(SOFT)).wrap());
+                });
+            });
+        });
+    });
+    let own = gui.own_packs().to_vec();
+    let current = gui.app.as_ref().ok().map(|a| a.install.game_dir.clone());
+    let Some(Dialog::Settings(draft)) = &mut gui.dialog else { return };
+    CentralPanel::default().frame(page_frame()).show(ctx, |ui| {
+        theme::page_title(ui, ts!("Settings"), "");
+        ui.add_space(14.0);
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_max_width(760.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            form_row(ui, ts!("Language"), |ui, _| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    for l in Language::ALL {
+                        theme::radio(ui, &mut draft.language, l, l.name());
+                    }
+                });
+            });
+            form_row(ui, "", |ui, _| {
+                theme::checkbox(ui, &mut draft.update_search, ts!("Look for new versions on GitHub at the start"))
+                    .on_hover_text(ts!("Only asks GitHub for the newest version. Nothing is installed without your click."))
+            });
+            divider(ui);
+            let game = std::path::PathBuf::from(draft.game_dir.trim());
+            let user = std::path::PathBuf::from(draft.user_dir.trim());
+            let packs = own.len();
+            let game_state = match sims4friends_doctor::is_game_dir(&game) {
+                // The packs are counted for the folder in use only.
+                true if packs > 0 && current == Some(game) => (GOOD, t!("Game found, {packs} packs", packs)),
+                true => (GOOD, t!("Game found")),
+                false => (BAD, t!("The Sims 4 is not here")),
+            };
+            let user_state = match user.join("Options.ini").is_file() || user.join("saves").is_dir() {
+                true => (GOOD, t!("Folder found")),
+                false => (BAD, t!("No game data here")),
+            };
+            for (which, label, value, (color, state)) in [
+                (Folder::Game, ts!("Game folder"), &mut draft.game_dir, game_state),
+                (Folder::User, ts!("The Sims 4 folder in Documents"), &mut draft.user_dir, user_state),
+            ] {
+                let state: String = state;
+                form_row(ui, label, |ui, id| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.horizontal(|ui| {
+                        right(ui, |ui| {
+                            if theme::button(ui, ts!("Change")).clicked() {
+                                action = Some(Do::Pick(which, value.clone()));
+                            }
+                            let width = ui.available_width();
+                            theme::input(ui, value, width).labelled_by(id);
+                        });
+                    });
+                    ui.label(RichText::new(state).size(SMALL).color(color));
+                });
+            }
+            form_row(ui, "", |ui, _| {
+                if theme::button(ui, ts!("Search automatically")).clicked() {
+                    action = Some(Do::Search);
+                }
+            });
+            if !own.is_empty() {
+                divider(ui);
+                ui.horizontal_top(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::new(LABELS, 24.0), Sense::hover());
+                    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Min)));
+                    child.label(theme::muted(ts!("Packs")));
+                    child.label(packs.to_string());
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+                            for code in &own {
+                                theme::pack_tile(ui, code, packnames::name(code), 44.0);
+                            }
+                        });
+                    });
+                });
+            }
+        });
+    });
+    match action {
+        Some(Do::Save) => gui.save_settings(),
+        Some(Do::Cancel) => gui.dialog = None,
+        Some(Do::Search) => gui.search_folders(),
+        Some(Do::Pick(which, start)) => gui.pick_folder(which, &start),
+        Some(Do::Open(url)) => {
+            if let Err(e) = LauncherSystem::from_env().open_url(&url) {
+                log::warn!("{url} could not be opened: {e}");
+            }
         }
-        Some((name, Ordering::Greater)) => {
-            let text = t!("{name} has to update the game first.", name);
-            theme::note(ui, true, &t!("{name} has an older version", name), &text);
-        }
-        _ => {}
-    }
-    if bottom_button(ui, ts!("Join"), gui.can_join(), width) {
-        gui.join();
+        None => {}
     }
 }
 
 // --------------------------------------------------------------------- lobby
 
 fn session_view(gui: &mut Gui, ctx: &Context) {
-    TopBottomPanel::bottom("actions").show_separator_line(false).frame(bare(EDGE, EDGE, 0, 14)).show(ctx, |ui| {
-        log_line(gui, ui);
+    rail(ctx, |ui| {
+        ui.spacing_mut().item_spacing.y = 12.0;
+        if let Some(s) = &gui.session {
+            if s.role == Role::Host && !s.locked() && !s.addresses.is_empty() {
+                addresses(s, ui);
+            }
+            theme::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 4.0;
+                theme::card_title(ui, ts!("This session"));
+                session_facts(s, ui);
+            });
+        }
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| installation(gui, ui, false));
+    });
+    TopBottomPanel::bottom("actions").show_separator_line(false).frame(theme::bottom_bar()).show(ctx, |ui| {
         ui.horizontal(|ui| actions(gui, ui));
     });
-    SidePanel::right("facts")
-        .exact_width(SIDE)
-        .resizable(false)
-        .show_separator_line(false)
-        .frame(bare(0, EDGE, 14, 10))
-        .show(ctx, |ui| {
-            let Some(s) = &gui.session else { return };
-            ScrollArea::vertical().show(ui, |ui| {
-                if s.role == Role::Host && !s.locked() && !s.addresses.is_empty() {
-                    addresses(s, ui);
-                    ui.add_space(4.0);
-                }
-                theme::card().show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    theme::title(ui, ts!("This session"));
-                    theme::facts(ui, &session_facts(s));
-                });
-            });
-        });
-    CentralPanel::default().frame(bare(EDGE, 14, 14, 10)).show(ctx, |ui| {
-        list_card(ui, |ui| {
-            let last = gui.log.last().cloned();
-            let Some(s) = &mut gui.session else { return };
+    let log = Frame::new().fill(theme::GROUND).inner_margin(Margin { left: EDGE, right: EDGE, top: 4, bottom: 10 });
+    TopBottomPanel::bottom("log").show_separator_line(false).frame(log).show(ctx, |ui| log_line(gui, ui));
+    CentralPanel::default().frame(page_frame()).show(ctx, |ui| {
+        let last = gui.log.last().cloned();
+        let Some(s) = &mut gui.session else { return };
+        let (ready, all) = s.ready();
+        let beside = match s.role == Role::Host && !s.started && s.lobby.is_some() {
+            true => t!("{n} of {all} ready", n = ready, all),
+            false => String::new(),
+        };
+        theme::page_title(ui, &session_title(s), &beside);
+        ui.add_space(12.0);
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             match &s.lobby {
                 Some(l) => {
                     let rows: Vec<Row> = l.players.iter().map(|p| player_row(p, l, s)).collect();
                     let head = [ts!("Player"), ts!("Status"), ts!("Save"), ts!("Packs off")];
-                    ui.scope(|ui| theme::table(ui, "players", &head, &[0.25, 0.30, 0.17, 0.28], &rows, None));
+                    ui.scope(|ui| theme::table(ui, "players", &head, &[0.26, 0.32, 0.14, 0.28], &rows, None));
                 }
                 None => empty(ui, last.as_deref().unwrap_or(ts!("Preparing"))),
             }
-            progress(s, ui);
-            ui.add_space(8.0);
+            ui.add_space(14.0);
             notes(s, ui);
         });
     });
@@ -340,14 +565,17 @@ fn session_view(gui: &mut Gui, ctx: &Context) {
 fn addresses(s: &Session, ui: &mut Ui) {
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        theme::title(ui, ts!("Your address"));
+        ui.spacing_mut().item_spacing.y = 6.0;
+        theme::card_title(ui, ts!("Your address"));
         for (kind, address) in &s.addresses {
             ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(88.0, 22.0), egui::Sense::hover());
-                ui.new_child(egui::UiBuilder::new().max_rect(rect)).label(theme::muted(kind));
-                ui.label(address);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.label(theme::muted(kind).size(13.0));
+                    ui.label(address);
+                });
                 right(ui, |ui| {
-                    if theme::button(ui, ts!("Copy")).clicked() {
+                    if theme::icon_button(ui, Icon::Copy, ts!("Copy address")).clicked() {
                         ui.ctx().copy_text(address.clone());
                     }
                 });
@@ -356,86 +584,75 @@ fn addresses(s: &Session, ui: &mut Ui) {
     });
 }
 
-fn session_facts(s: &Session) -> Vec<(String, String)> {
-    let Some(l) = &s.lobby else { return Vec::new() };
+fn session_facts(s: &Session, ui: &mut Ui) {
+    let Some(l) = &s.lobby else { return };
     let save = l.save.as_ref().map_or(t!("no save"), |x| if x.name.is_empty() { x.slot.clone() } else { x.name.clone() });
-    let mut out = vec![(t!("Save"), save)];
-    match &l.packs {
-        Some(plan) => {
-            out.push((t!("Packs on"), plan.enabled.len().to_string()));
-            out.push((t!("Packs off"), packnames::list(&s.packs_off(), 6)));
-        }
-        None => out.push((t!("Packs"), t!("not known yet"))),
+    ui.add(egui::Label::new(RichText::new(save).font(theme::bold(BODY))).wrap());
+    let lines = match &l.packs {
+        Some(plan) => vec![
+            format!("{}: {}", t!("Packs on"), plan.enabled.len()),
+            format!("{}: {}", t!("Packs off"), packnames::list(&s.packs_off(), 6)),
+        ],
+        None => vec![format!("{}: {}", t!("Packs"), t!("not known yet"))],
+    };
+    for line in lines {
+        ui.add(egui::Label::new(RichText::new(line).color(SOFT)).wrap());
     }
-    out
 }
 
 fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
-    let tags: Vec<&str> =
-        [(p.id == s.me).then_some(ts!("you")), (p.id == HOST_PEER).then_some(ts!("Host"))].into_iter().flatten().collect();
-    let name = if tags.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, tags.join(", ")) };
+    let name = if p.id == HOST_PEER { format!("{} ({})", p.name, ts!("Host")) } else { p.name.clone() };
+    // Once the game was started, being "ready" is no longer enough.
+    let done = if s.started { p.state == PlayerState::InWorld } else { lobby::is_ready(p, l.save.as_ref()) };
     let status = match (&s.progress, p.state) {
         (Some((what, done, total)), PlayerState::Syncing) if p.id == s.me && *total > 0 => {
             let percent = done * 100 / total;
-            match what == SAVE_PROGRESS {
+            let text = match what == SAVE_PROGRESS {
                 true => t!("loading the save, {percent}%", percent),
                 false => t!("loading mods, {percent}%", percent),
-            }
+            };
+            Cell::Bar(*done as f32 / *total as f32, text)
         }
         // A player of the locked lobby who may come back.
-        (_, PlayerState::Checking) if p.detail == sims4friends_net::host::LOST_TEXT => lobby::detail_text(&p.detail),
-        (_, PlayerState::Starting) if p.detail.starts_with(lobby::NO_GAME) => lobby::detail_text(lobby::NO_GAME),
-        (_, PlayerState::Starting) if p.detail.starts_with(lobby::GAME_CLOSED) => lobby::detail_text(lobby::GAME_CLOSED),
-        (_, state) => lobby::state_text(state).to_string(),
+        (_, PlayerState::Checking) if p.detail == sims4friends_net::host::LOST_TEXT => {
+            Cell::Dot(WARN, lobby::detail_text(&p.detail))
+        }
+        (_, PlayerState::Starting) if p.detail.starts_with(lobby::NO_GAME) => Cell::Dot(WARN, lobby::detail_text(lobby::NO_GAME)),
+        (_, PlayerState::Starting) if p.detail.starts_with(lobby::GAME_CLOSED) => {
+            Cell::Dot(WARN, lobby::detail_text(lobby::GAME_CLOSED))
+        }
+        (_, state) => Cell::Dot(if done { GOOD } else { WARN }, lobby::state_text(state).to_string()),
     };
-    // Once the game was started, being "ready" is no longer enough.
-    let done = if s.started { p.state == PlayerState::InWorld } else { lobby::is_ready(p, l.save.as_ref()) };
     let save = match &l.save {
-        None => ts!("no save"),
-        save if lobby::has_save(p, save.as_ref()) => ts!("yes"),
-        _ => ts!("no"),
+        None => Cell::Soft(t!("no save")),
+        save if lobby::has_save(p, save.as_ref()) => Cell::Mark(true, t!("yes")),
+        _ => Cell::Mark(false, t!("no")),
     };
-    let off = packs_off(Some(l), Some(p)).map_or(t!("unknown"), |off| packnames::list(&off, 2));
-    Row {
-        cells: vec![
-            Cell::Strong(name),
-            Cell::Dot(if done { GOOD } else { WARN }, status),
-            Cell::Text(save.into()),
-            Cell::Text(off),
-        ],
-        hint: lobby::detail_text(&p.detail),
-    }
-}
-
-fn progress(s: &Session, ui: &mut Ui) {
-    let Some((what, done, total)) = s.progress.as_ref().filter(|(_, _, total)| *total > 0) else { return };
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        ui.label(if what == SAVE_PROGRESS { ts!("Save") } else { what.rsplit('/').next().unwrap_or(what) });
-        right(ui, |ui| {
-            ui.add_space(12.0);
-            ui.label(theme::muted(t!("{n} of {all}", n = size_text(*done), all = size_text(*total))));
-            let width = ui.available_width().max(40.0);
-            let bar = egui::ProgressBar::new(*done as f32 / *total as f32);
-            ui.add(bar.desired_width(width).desired_height(8.0).fill(theme::PROGRESS));
-        });
-    });
+    let off = match packs_off(Some(l), Some(p)) {
+        None => Cell::Soft(t!("unknown")),
+        Some(off) if off.is_empty() => Cell::Soft(t!("none")),
+        Some(off) => Cell::Packs(off.iter().map(|c| (c.clone(), packnames::name(c).to_string())).collect()),
+    };
+    // Mods of another player the game could not load: a mark with the number.
+    let name = match lobby::failed_mods(p).filter(|_| p.id != s.me) {
+        Some(sentence) => {
+            let count: String = sentence.chars().take_while(|c| c.is_ascii_digit()).collect();
+            Cell::Marked(name, count, sentence)
+        }
+        None => Cell::Strong(name),
+    };
+    // That packs are only guessed is no news in the window.
+    let shown: Vec<&str> = p.detail.split("; ").filter(|part| *part != lobby::PACKS_GUESSED).collect();
+    let hint = lobby::detail_text(&shown.join("; "));
+    Row { cells: vec![name, status, save, off], hint }
 }
 
 fn notes(s: &mut Session, ui: &mut Ui) {
-    let mut seen = None;
-    for (n, text) in s.alerts.iter().enumerate() {
-        if theme::closable_note(ui, text) {
-            seen = Some(n);
-        }
-    }
-    if let Some(n) = seen {
-        s.alerts.remove(n);
-    }
+    let mut list: Vec<Note> =
+        s.alerts.iter().map(|text| Note { head: text.clone(), text: String::new(), warning: true, closable: true }).collect();
     if s.no_game {
         let text = ts!("If Steam asks something, click “Continue” there. If Steam is updating the game, wait for it.");
-        theme::note(ui, true, ts!("The Sims 4 is not running"), text);
+        list.push(Note::warn(ts!("The Sims 4 is not running"), text));
     }
     let off = s.my_packs_off();
     if s.locked() && !s.started && !off.is_empty() {
@@ -444,41 +661,41 @@ fn notes(s: &mut Session, ui: &mut Ui) {
             n if n <= 3 => t!("{packs} are off this time", packs = packnames::list(&off, 3)),
             n => t!("{n} packs are off this time", n),
         };
-        let text = ts!("Things from them can vanish from the save. A backup is made before the start.");
-        theme::note(ui, true, &head, text);
+        list.push(Note::warn(head, ts!("Things from them can vanish from the save. A backup is made before the start.")));
     }
-    let not_loaded = |n: usize| if n == 1 { t!("1 mod did not load") } else { t!("{n} mods did not load", n) };
-    let update = ts!("An update for this version of the game may be needed.");
     if !s.failed_mods.is_empty() {
-        let text = format!("{}. {update}", some_files(&s.failed_mods));
-        theme::note(ui, true, &not_loaded(s.failed_mods.len()), &text);
+        let head = match s.failed_mods.len() {
+            1 => t!("1 mod did not load"),
+            n => t!("{n} mods did not load", n),
+        };
+        let text = format!("{}. {}", some_files(&s.failed_mods), ts!("An update for this version of the game may be needed."));
+        list.push(Note::warn(head, text));
     }
-    for p in s.lobby.iter().flat_map(|l| &l.players).filter(|p| p.id != s.me) {
-        if let Some(failed) = lobby::failed_mods(p) {
-            theme::note(ui, true, &format!("{}: {failed}", p.name), "");
+    if let Some(m) = &s.mods {
+        if !m.extra.is_empty() {
+            let text = t!("{files}. If there are errors in the game, take these out first.", files = some_files(&m.extra));
+            let head = match m.extra.len() {
+                1 => t!("Only you have 1 mod"),
+                n => t!("Only you have {n} mods", n),
+            };
+            list.push(Note::warn(head, text));
+        }
+        let differing: Vec<String> = m.missing.iter().chain(&m.different).cloned().collect();
+        if !differing.is_empty() {
+            let head = match differing.len() {
+                1 => t!("1 mod differs from the host"),
+                n => t!("{n} mods differ from the host", n),
+            };
+            if m.copying {
+                list.push(Note::info(head, ts!("They are being copied from the host.")));
+            } else {
+                list.push(Note::warn(head, t!("{files}. This can cause errors in the game.", files = some_files(&differing))));
+            }
         }
     }
-    let Some(m) = &s.mods else { return };
-    if !m.extra.is_empty() {
-        let text = t!("{files}. If there are errors in the game, take these out first.", files = some_files(&m.extra));
-        let head = match m.extra.len() {
-            1 => t!("Only you have 1 mod"),
-            n => t!("Only you have {n} mods", n),
-        };
-        theme::note(ui, true, &head, &text);
-    }
-    let differing: Vec<String> = m.missing.iter().chain(&m.different).cloned().collect();
-    if !differing.is_empty() {
-        let head = match differing.len() {
-            1 => t!("1 mod differs from the host"),
-            n => t!("{n} mods differ from the host", n),
-        };
-        if m.copying {
-            theme::note(ui, false, &head, ts!("They are being copied from the host."));
-        } else {
-            let text = t!("{files}. This can cause errors in the game.", files = some_files(&differing));
-            theme::note(ui, true, &head, &text);
-        }
+    // The alerts come first, so the number is theirs.
+    if let Some(n) = theme::notes(ui, "lobby", &list) {
+        s.alerts.remove(n);
     }
 }
 
@@ -492,18 +709,8 @@ fn some_files(paths: &[String]) -> String {
 }
 
 fn log_line(gui: &mut Gui, ui: &mut Ui) {
-    if gui.log_open {
-        theme::card().fill(theme::GROUND).inner_margin(12).show(ui, |ui| {
-            ScrollArea::vertical().max_height(170.0).auto_shrink([false, true]).stick_to_bottom(true).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 3.0;
-                for line in &gui.log {
-                    ui.add(egui::Label::new(theme::muted(line.as_str()).size(SMALL)).wrap());
-                }
-            });
-        });
-    }
     ui.horizontal(|ui| {
-        ui.spacing_mut().interact_size.y = 30.0;
+        ui.spacing_mut().interact_size.y = 28.0;
         ui.spacing_mut().button_padding.x = 0.0;
         let arrow = format!("{} {}", if gui.log_open { "⏷" } else { "⏵" }, ts!("Log"));
         if ui.add(egui::Button::new(theme::muted(arrow).size(SMALL)).frame(false)).clicked() {
@@ -515,12 +722,23 @@ fn log_line(gui: &mut Gui, ui: &mut Ui) {
             }
         }
     });
+    if gui.log_open {
+        let frame = Frame::new().fill(Color32::from_rgb(0x10, 0x13, 0x18)).stroke(Stroke::new(1.0, LINE)).corner_radius(8);
+        frame.inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+            ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).stick_to_bottom(true).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                for line in &gui.log {
+                    ui.add(egui::Label::new(theme::muted(line.as_str()).size(13.5)).wrap());
+                }
+            });
+        });
+    }
 }
 
 fn actions(gui: &mut Gui, ui: &mut Ui) {
     let Some(s) = &gui.session else { return };
     if s.leaving {
-        ui.add_enabled(false, egui::Button::new(ts!("Closing")).min_size(Vec2::new(0.0, 40.0)));
+        ui.add_enabled(false, egui::Button::new(ts!("Closing")).min_size(Vec2::new(0.0, 44.0)));
         return;
     }
     let (host, locked, started, ready) = (s.role == Role::Host, s.locked(), s.started, s.lobby.is_some());
@@ -546,24 +764,46 @@ fn actions(gui: &mut Gui, ui: &mut Ui) {
         (true, true) => ts!("End session"),
         (true, false) => ts!("Close lobby"),
     };
+    ui.spacing_mut().interact_size.y = 44.0;
     if theme::button(ui, leave).clicked() {
         gui.ask_to_leave(false);
     }
     if host && locked && theme::button(ui, ts!("Unlock")).clicked() {
         crate::ui::type_command("unlock");
     }
-    if save_missing && theme::button(ui, ts!("Resync save")).clicked() {
-        crate::ui::type_command("save");
+    // Always there for the host, so it is found when it is needed.
+    if host {
+        let why = match (started && !reloading, save_missing) {
+            (_, true) => None,
+            (true, false) => Some(ts!("In a running round the players get your state live.")),
+            (false, false) => Some(ts!("The saves are in sync already.")),
+        };
+        let button = ui.add_enabled(why.is_none(), egui::Button::new(ts!("Resync save")).corner_radius(8).stroke(Stroke::NONE).min_size(Vec2::new(0.0, 40.0)));
+        let button = match why {
+            Some(why) => button.on_disabled_hover_text(why),
+            None => button,
+        };
+        if button.clicked() {
+            crate::ui::type_command("save");
+        }
     }
     right(ui, |ui| {
         if no_game && !reloading && !closed {
-            if theme::main_button(ui, ts!("Start again"), true, 0.0).clicked() {
+            if theme::main_button(ui, ts!("Start again"), true, 0.0).on_hover_text(ts!("Starts The Sims 4 again through Steam.")).clicked() {
                 crate::ui::type_command("again");
             }
         } else if host {
             let button = match (locked, started) {
-                (false, _) => Some((theme::main_button(ui, ts!("Lock lobby"), ready, 0.0).clicked(), "lock")),
-                (true, false) => Some((theme::main_button(ui, ts!("Start game"), true, 0.0).clicked(), "start")),
+                (false, _) => {
+                    let lock = theme::main_button(ui, ts!("Lock lobby"), ready, 0.0)
+                        .on_hover_text(ts!("Nobody else can join. Then you can start the game."))
+                        .on_disabled_hover_text(ts!("Not everybody is ready yet."));
+                    Some((lock.clicked(), "lock"))
+                }
+                (true, false) => {
+                    let start = theme::main_button(ui, ts!("Start game"), true, 0.0);
+                    Some((start.clicked(), "start"))
+                }
                 (true, true) => None,
             };
             if let Some((clicked, command)) = button {
@@ -588,7 +828,6 @@ fn status_text(s: &Session) -> (String, bool) {
         return (t!("Game closed. Once everybody has closed it, the newest save is shared."), false);
     }
     let waiting = s.waiting_for();
-    let (ready, all) = s.ready();
     if !waiting.is_empty() {
         return (t!("Game paused, waiting for {players}", players = waiting.join(", ")), true);
     }
@@ -612,18 +851,18 @@ fn status_text(s: &Session) -> (String, bool) {
         };
         return (text, false);
     }
-    let text = match s.role {
-        Role::Host => t!("{n} of {all} ready", n = ready, all),
-        _ => t!("The host starts the game."),
-    };
-    (text, false)
+    // The host sees how many are ready next to the title.
+    match s.role {
+        Role::Host => (String::new(), false),
+        _ => (t!("The host starts the game."), false),
+    }
 }
 
 // ------------------------------------------------------------------- dialogs
 
 /// Returns true when the player clicked outside or pressed Escape.
 fn modal(ctx: &Context, id: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    let frame = Frame::new().fill(theme::GROUND).stroke(Stroke::new(1.0, theme::FIELD_LINE)).corner_radius(10).inner_margin(20);
+    let frame = Frame::new().fill(theme::RAIL).stroke(Stroke::new(1.0, theme::FIELD_LINE)).corner_radius(12).inner_margin(24);
     let width = width.min(ctx.content_rect().width() - 80.0);
     Modal::new(egui::Id::new(id))
         .frame(frame)
@@ -649,7 +888,9 @@ fn dialogs(gui: &mut Gui, ctx: &Context) {
         settled(ctx, "knock", "");
     }
     match &gui.dialog {
-        Some(Dialog::Settings(_)) => settings(gui, ctx),
+        // A page of its own outside a session, where it is opened.
+        Some(Dialog::Settings(_)) if gui.session.is_some() => gui.dialog = None,
+        Some(Dialog::Settings(_)) => {}
         Some(Dialog::Checks) => checks_dialog(gui, ctx),
         Some(Dialog::Update) => update_dialog(gui, ctx),
         Some(Dialog::Message(head, text)) => {
@@ -791,115 +1032,6 @@ fn question(gui: &mut Gui, ctx: &Context) {
     }
 }
 
-fn settings(gui: &mut Gui, ctx: &Context) {
-    enum Do {
-        Save,
-        Cancel,
-        Search,
-        Pick(Folder, String),
-        Open(String),
-    }
-    let mut action = None;
-    let packs = gui.own_pack_count();
-    let current = gui.app.as_ref().ok().map(|a| a.install.game_dir.clone());
-    let Some(Dialog::Settings(draft)) = &mut gui.dialog else { return };
-    let outside = modal(ctx, "settings", 700.0, |ui| {
-        heading(ui, ts!("Settings"));
-        theme::field(ui, ts!("Your name"), &mut draft.name, 300.0);
-        ui.horizontal(|ui| {
-            ui.label(theme::muted(ts!("Language")));
-            for l in Language::ALL {
-                ui.radio_value(&mut draft.language, l, l.name());
-            }
-            right(ui, |ui| {
-                ui.checkbox(&mut draft.update_search, ts!("Look for new versions on GitHub at the start"));
-            });
-        });
-        ui.add_space(6.0);
-        let game = std::path::PathBuf::from(draft.game_dir.trim());
-        let user = std::path::PathBuf::from(draft.user_dir.trim());
-        let game_state = match sims4friends_doctor::is_game_dir(&game) {
-            // The packs are counted for the folder in use only.
-            true if packs > 0 && current == Some(game) => (GOOD, t!("Game found, {packs} packs", packs)),
-            true => (GOOD, t!("Game found")),
-            false => (BAD, t!("The Sims 4 is not here")),
-        };
-        let user_state = match user.join("Options.ini").is_file() || user.join("saves").is_dir() {
-            true => (GOOD, t!("Folder found")),
-            false => (BAD, t!("No game data here")),
-        };
-        for (which, label, value, (color, state)) in [
-            (Folder::Game, ts!("Game folder"), &mut draft.game_dir, game_state),
-            (Folder::User, ts!("The Sims 4 folder in Documents"), &mut draft.user_dir, user_state),
-        ] {
-            let state: String = state;
-            let id = ui
-                .horizontal(|ui| {
-                    ui.spacing_mut().interact_size.y = 24.0;
-                    let id = ui.label(RichText::new(label).font(theme::bold(BODY))).id;
-                    right(ui, |ui| {
-                        ui.label(RichText::new(state).color(color));
-                    });
-                    id
-                })
-                .inner;
-            ui.horizontal(|ui| {
-                right(ui, |ui| {
-                    if theme::button(ui, ts!("Change")).clicked() {
-                        action = Some(Do::Pick(which, value.clone()));
-                    }
-                    let width = ui.available_width();
-                    theme::input(ui, value, width).labelled_by(id);
-                });
-            });
-            ui.add_space(6.0);
-        }
-        ui.horizontal(|ui| {
-            if theme::button(ui, ts!("Search automatically")).clicked() {
-                action = Some(Do::Search);
-            }
-            right(ui, |ui| {
-                if theme::main_button(ui, ts!("Save settings"), true, 0.0).clicked() {
-                    action = Some(Do::Save);
-                }
-                if theme::button(ui, ts!("Cancel")).clicked() {
-                    action = Some(Do::Cancel);
-                }
-            });
-        });
-        ui.add_space(8.0);
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(theme::muted(format!("Sims4Friends {}", env!("CARGO_PKG_VERSION"))));
-            right(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = 18.0;
-                for (text, url) in [
-                    (ts!("Report a problem"), format!("{SOURCE}/issues")),
-                    (ts!("Source code"), SOURCE.to_string()),
-                    (ts!("License (GPL 3.0 or later)"), LICENSE.to_string()),
-                ] {
-                    if ui.link(text).on_hover_text(&url).clicked() {
-                        action = Some(Do::Open(url));
-                    }
-                }
-            });
-        });
-        ui.label(theme::muted(ts!("Free software, without any warranty. Not by Electronic Arts or Maxis.")));
-    });
-    match action.or(outside.then_some(Do::Cancel)) {
-        Some(Do::Save) => gui.save_settings(),
-        Some(Do::Cancel) => gui.dialog = None,
-        Some(Do::Search) => gui.search_folders(),
-        Some(Do::Pick(which, start)) => gui.pick_folder(which, &start),
-        Some(Do::Open(url)) => {
-            if let Err(e) = LauncherSystem::from_env().open_url(&url) {
-                log::warn!("{url} could not be opened: {e}");
-            }
-        }
-        None => {}
-    }
-}
-
 fn update_dialog(gui: &mut Gui, ctx: &Context) {
     let Some(new) = gui.update.clone() else { return };
     let size = new.zip_size;
@@ -936,7 +1068,7 @@ fn update_dialog(gui: &mut Gui, ctx: &Context) {
 }
 
 fn checks_dialog(gui: &mut Gui, ctx: &Context) {
-    let (mut close, mut again, mut fix) = (false, false, false);
+    let (mut close, mut fix) = (false, false);
     let outside = modal(ctx, "checks", 780.0, |ui| {
         heading(ui, ts!("Check installation"));
         let (Ok(app), Some(findings)) = (&gui.app, &gui.findings) else {
@@ -952,12 +1084,14 @@ fn checks_dialog(gui: &mut Gui, ctx: &Context) {
             .collect();
         let head = [ts!("Check"), ts!("Result"), ts!("Details")];
         ui.scope(|ui| theme::table(ui, "checks", &head, &[0.30, 0.18, 0.52], &rows, None));
-        for text in &gui.fix_notes {
-            theme::note(ui, true, text, "");
+        let fixed: Vec<Note> = gui.fix_notes.iter().map(|text| Note::warn(text.clone(), "")).collect();
+        if !fixed.is_empty() {
+            ui.add_space(10.0);
+            theme::notes(ui, "fixed", &fixed);
         }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            again = ui.add_enabled(!gui.checking, egui::Button::new(ts!("Check again"))).clicked();
+            // Opening it checks anew; nothing to press for that.
             if gui.checking {
                 ui.label(theme::muted(ts!("Checking")));
             }
@@ -971,9 +1105,6 @@ fn checks_dialog(gui: &mut Gui, ctx: &Context) {
     });
     if fix {
         gui.fix_all();
-    }
-    if again {
-        gui.check();
     }
     if close || outside {
         gui.dialog = None;

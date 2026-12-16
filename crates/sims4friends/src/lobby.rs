@@ -94,7 +94,7 @@ pub const NO_GAME: &str = "Game not running";
 pub const GAME_CLOSED: &str = "Game closed";
 /// In the detail of a player whose packs are only known from the folders.
 // lang: "Packs only guessed from the folders"
-const PACKS_GUESSED: &str = "Packs only guessed from the folders";
+pub const PACKS_GUESSED: &str = "Packs only guessed from the folders";
 /// The part of a detail about script mods the game could not load ends so.
 const NOT_LOADED: &str = " did not load";
 

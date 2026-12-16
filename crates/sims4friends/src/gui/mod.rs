@@ -102,7 +102,7 @@ pub fn run(globals: Globals, rejoin: bool) -> anyhow::Result<i32> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Sims4Friends")
             .with_inner_size([1120.0, 700.0])
-            .with_min_inner_size([900.0, 580.0])
+            .with_min_inner_size([1120.0, 700.0])
             .with_icon(icon()),
         centered: true,
         ..Default::default()

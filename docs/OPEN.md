@@ -139,6 +139,14 @@ Ideas for these (from open source mods, nothing built yet):
   for each game version by patterns and switch off if they differ.
 - The launcher recognises only one other multiplayer mod; it leaves `S4OM.ts4script` and others where they are.
 
+Later, in the launcher: **pack icons in the settings.** At the start the launcher finds the icons of the packs this player
+has and shows them, read from the player's own game folder; never shipped, copied or put into the repository. Placeholder
+until then: tiles with the pack code. Found so far (game of Dec 2026): the pack folders (`EP01` …) hold no images, the
+packages there no PNG. The game's UI images are in `Data/Client/UI.package`: 732 textures of type `00B2D882` (DST, a
+shuffled DDS) and 258 Flash UIs (`62ECC59A`). Still open: which entries are the pack icons and whether their numbers stay
+the same across game updates (else fall back to the tiles). Package index reader: `sims4friends-doctor/src/savename.rs`;
+a DST decoder would be new.
+
 ## Known bugs and limits
 
 - When a player becomes ready, the host's mod needs about 0.6 s in that tick (measured in the game): a short jerk at the
