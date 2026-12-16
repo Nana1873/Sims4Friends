@@ -156,8 +156,9 @@ a DST decoder would be new.
 - If dragging an item out of the world starts and ends at the same moment, it disappeared at the simulated player (also
   without `lend_object`). Reason unknown, perhaps only the simplified answer of `replay_host.py`.
 - The game once refused `live_drag.start` on a lemon in the host Sim's inventory with 170, reason unknown.
-- SP83 and SP84 have folders, but the game reports them as not available. After a start with packs switched off the launcher
-  lists them as "guessed" again, and the lobby shows too many packs as off.
+- A pack can have a complete folder although the game reports it as not available (seen on one PC with SP83 and SP84). If
+  such a pack is only guessed from the folders and gets switched off, it stays "guessed" and the lobby shows it as off.
+  Only the display is wrong; nothing to do.
 - “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
 - If no pack folders are found, this counts as "base game only" and switches off all packs for everybody.
 - After a lost connection the player's world can differ; both are told to load anew together. That is enough: a copy of the

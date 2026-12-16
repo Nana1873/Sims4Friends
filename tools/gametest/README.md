@@ -50,6 +50,14 @@ bash tools/gametest/reload_test.sh
   log: “The host: game closed. Loading anew …”, then the end of the round; after
   `start` the game starts once more through Steam, the household loads by itself (`reload-2.png`).
 
+## Mods that did not load
+
+By hand, in the main menu, without a save: put a `.ts4script` with a module that fails on purpose into the Mods folder
+(`.pyc` from Python 3.7), start the launcher as host with `--no-save`, then the game through Steam. `drive.py` needs the
+full path of the exe. Expected about a minute later in the mod's log: “Script mods: … archives with … modules” (the number
+of all installed `.ts4script`, ours too) and “Script mod …: … modules did not load” for the broken one only. In the main
+menu the game quits by closing its window (`CloseMainWindow`). Take the test mod out again.
+
 ## Buy mode
 
 ```
