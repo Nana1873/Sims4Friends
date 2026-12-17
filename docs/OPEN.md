@@ -20,16 +20,18 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Photos: the others see the picture, the host's save keeps it | ✅ | ✅ | Dec 17, also after a travel and after loading anew |
 | Travelling together | ✅ | ✅ | |
 | Complete copy of the host's world after travelling (1) | ✅ | ✅ | Dec 17: outfits, inventory, relationships, mood, money and photos the same |
-| Windows of the host do not stop the world (2) | 🟡 | 🟡 | Esc menu: yes; the travel map only since Dec 17, not seen yet |
+| Windows of the host do not stop the world (2) | 🟡 | 🟡 | Esc menu: yes; the travel map since Dec 17, only seen simulated |
 | Somebody quits and does not hold up the others (2) | ✅ | ✅ | |
-| Loading anew together in the middle of a round (2) | 🟡 | ✅ | photos, furniture and money still there |
+| Everybody quits, the host's newest save is shared, all start again (2) | 🟡 | ✅ | photos, furniture and money still there |
 | Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | 🟡 | Dec 17: bought, a tap on a counter, sold, a purchase undone (full money back), one piece put into the household inventory; moving, rotating, walls and tables by the player not seen in the log |
 | Buy mode: objects only the host knows (3) | 🟡 | ❓ | not those standing on furniture |
 | Household inventory, also for whoever was still loading (3) | ✅ | 🟡 | Dec 17: a player put something in; taking out not seen in the log |
 | Household inventory after travelling (3) | 🟡 | ❓ | at the host; not what the player's game makes of it |
 | Undoing a sale: quality and contents come back (3) | 🟡 | ❓ | only a rug |
-| Two players at the same object (3) | ❓ | 🟡 | see “Known bugs” |
-| Windows only at the player they concern | 🟡 | 🟡 | Dec 17: one question at the wrong player (see “Known bugs”); choosing a trip: yes; photo: went to the right player. Not: notebook, spellbook, university enrollment, action plans |
+| Two players at the same object (3) | ✅ | ❓ | built on Dec 17 after the real round |
+| Recolouring in a player's buy mode (3) | ✅ | ❓ | Dec 17: the first try in a real round did nothing, rebuilt since then |
+| Orders of two players for Sims in one conversation | ✅ | ❓ | Dec 17: they wait for each other instead of ending it |
+| Windows only at the player they concern | 🟡 | 🟡 | Dec 17: one question at the wrong player, since then right with simulated players; choosing a trip: yes; photo: went to the right player. Not: notebook, spellbook, university enrollment, action plans |
 | Windows go to whoever last gave the Sim an order | ❓ | ❓ | |
 | Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | 🟡 | ❓ | questions for a player not in the world yet: yes; Sim bar and queues not looked at |
 | Click on a Sim that somebody already controls | ❓ | ✅ | |
@@ -115,12 +117,9 @@ In this order. After a test also change the table above.
      Also: hanging things from the inventory on walls (pictures, shelves, lamps).
    - Catalogue, rotating, undo and redo, objects on tables and walls, moving a table with its things: checked in the game
      (Dec 16). The recorded steps of a player run at a real host give the same operations as the player's own game makes.
-   - To check: If a player holds an object while another buys, rotates or moves something else, it must not jump out of their
-     hand. If two touch the same object, it must not become invisible; plan: the host reserves an object for whoever holds
-     it. Cannot be checked with a recording, so when playing with three. Log lines for this (seen in the game):
-     “Player: buy mode opened/closed”, “Player: in buy mode from the host: place/reset/new/gone <object>” (what the
-     host changes about objects in that time), at the host “X and Y touched object … shortly after each other” (within
-     10 s).
+   - If somebody else moves an object a player is holding, it falls out of the hand and stands where the other one put it
+     (seen in the game, Dec 17, at the host and at a player with the scripted host). To check with real players: buying,
+     rotating or moving something *else* must not make it jump out of the hand.
    - Household inventory: what a player puts in (`store`), takes out (`take`) or sells from it happens at the host; the host
      reports every change to everybody (`stock`), its own too. Checked in the game (Dec 16) on both sides, the open view
      changes at once. An object taken out, or brought back by undoing a sale, gets its saved state. Open: whether
@@ -170,29 +169,18 @@ a DST decoder would be new.
 
 ## Known bugs and limits
 
-Seen by real players on Dec 17 (0.6.1), still open or not checked in the game:
+Seen by real players on Dec 17 (0.6.1), still open:
 
-- Recolouring a placed object in the player's buy mode did not reach the host. Built since then, not checked in the game:
-  `objects.system.c_api_set_object_state_index` goes to the host as the step `look`. It is the only function for the look of
-  an object that `Simulation_x64.dll` names; if the log shows no such step when recolouring, the trace has to go wider.
-- A player holds an object in buy mode while the host moves the same one: at the player it turns invisible and its old place
-  stays blocked. The program tells the scripts nothing when an object is picked up, so the mod does not know it is held.
-- Build mode of the host stops the world (`clock.build_buy_pause_unpause`); left as it is for now. The travel map did too;
-  since then its pause is skipped like that of the other windows, not checked in the game.
-- A question whether the host's Sim likes something came to the player. The only candidate in the log names the player's Sim
-  as its owner and no second Sim, so `windows.recipients` went by what the message says. It was answered with a number
-  instead of OK/cancel; in the scripts `AdventureMoment._get_dialog` (owner: the Sim doing the interaction) and
-  `_dialog_multi_tested_response` (owner: the receiver) fit, not settled which. The host's Sim can then only be in the text.
-  Next: log the text key and the Sims named in the text for such questions, then decide who gets them.
+- Build mode of the host stops the world (`clock.build_buy_pause_unpause`); left as it is for now.
 - The household once did not load by itself at a player: one click on the menu, then the player started it by hand. Seven
   seconds after the click a newer save of the host arrived, with the request to load anew; whether that got in the way is not
-  settled. Since then the launcher keeps watching until the household is there and clicks again if the menu comes back (not
-  checked in the game). With `-v` its log has a line “after the click: …” for every change of the picture.
+  settled. Since then the launcher keeps watching until the household is there and clicks again if the menu comes back (so far
+  the first click was always enough). With `-v` its log has a line “after the click: …” for every change of the picture.
 - First start of the round: the host's game reported only 70 packs (without EP15 to EP21 and SP46 and up) although just five
   were switched off; 111 at the next start, with the same options. The household did not load, both started again. Why the
   game left them out is not in the log, and the launcher said nothing about it.
-- Social interactions of one player's Sim with another player's Sim are said to cancel what that one is doing. The game's own
-  priorities decide that; which rule it is has not been looked at in the game.
+- Orders of several players for Sims in one conversation wait for each other (GAME_API 5). Only seen with simulated players;
+  a chat ordered before the Sims stand together can still come after an order the other player gives in that moment.
 
 - Pictures the program makes outside of photo mode are not sent along: composed pictures (`notify_image_composited`) and
   tattoos drawn by a player. Not looked at whether the others see them.

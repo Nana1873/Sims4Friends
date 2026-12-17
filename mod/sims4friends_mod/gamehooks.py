@@ -323,6 +323,103 @@ def _wrap_goal_dialogs(st, original):
     return sims4friends_goal_dialogs
 
 
+def _wrap_adventure_dialog(st, original):
+    # H14. VERIFIED: AdventureMoment._get_dialog asks in the name of the Sim that acts (_sim). After a conversation
+    # (Growing Together: "Does this mean that … likes affection?") the answer gives its trait to the other one,
+    # though: AddTraitLootOp with the subject TargetSim. The question then belongs to that Sim.
+    def sims4friends_get_dialog(self, *args, **kwargs):
+        dialog = original(self, *args, **kwargs)
+        sims = _players_sims(st)
+        if dialog is None or not sims:
+            return dialog
+        try:
+            from interactions.utils.loot_ops import AddTraitLootOp
+            changed = [self.resolver.get_participant(op.subject)
+                       for answer in self._finish_actions for result in answer.action_results
+                       for loot in result.loot_actions for op, _tested in loot.get_loot_ops_gen(self.resolver)
+                       if isinstance(op, AddTraitLootOp)]
+            ids = {sim.id for sim in changed if sim is not None}
+            if len(ids) == 1 and ids <= sims and self._sim.id not in ids:
+                dialog._owner = changed[0].ref()        # as UiDialog.__init__ does
+        except Exception:
+            _hook_error(st, "adventure_dialog")
+        return dialog
+    return sims4friends_get_dialog
+
+
+def _wrap_social_wait(st, original):
+    # H15. VERIFIED: while the other Sim is busy with something that does not go together, a conversation waits in
+    # the queue and looks again every few minutes (_check_target_status); after maximum_time_to_wait_for_other_sims
+    # since _waiting_start_time it is cancelled, with everything ordered for it.
+    # SEEN IN THE GAME (17.12.): gone after ten minutes of the game, although the other Sim had an order. If that
+    # order is another player's, the one who waits cannot end it, so the conversation keeps its place.
+    def sims4friends_check_target_status(self, *args, **kwargs):
+        try:
+            other = self.target_sim
+            if _orders(st, self.sim, [self]) and other is not None and \
+                    _orders(st, other, list(other.si_state) + list(other.queue)):
+                import services
+                self._waiting_start_time = services.time_service().sim_now
+        except Exception:
+            _hook_error(st, "social_wait")
+        return original(self, *args, **kwargs)
+    return sims4friends_check_target_status
+
+
+def _wrap_own_order(st, original):
+    # H16. VERIFIED: an order for a Sim ends its conversation at once (every super interaction with
+    # cancel_on_user_directed_action), and with it everything the other Sim still wanted to say.
+    def sims4friends_on_user_driven_action(self, interaction):
+        kept = []
+        try:
+            kept = _conversations_to_finish(st, self.sim)
+            for si in kept:
+                si.cancel_on_user_directed_action = False
+        except Exception:
+            _hook_error(st, "own_order")
+        try:
+            return original(self, interaction)
+        finally:
+            for si in kept:
+                si.__dict__.pop("cancel_on_user_directed_action", None)     # the tuned value again
+    return sims4friends_on_user_driven_action
+
+
+def _wrap_own_order_waits(st, original):
+    # H17, the other half of H16. VERIFIED: the queue leaves an order waiting as long as this names Sims it does not go
+    # together with, and looks again when their interactions change (InteractionBucket.get_next_unblocked_interaction).
+    # SEEN IN THE GAME (17.12.): without this the order slips in between two sentences and ends the conversation.
+    def sims4friends_get_sims_with_invalid_paths(self, *args, **kwargs):
+        try:
+            if _orders(st, self.sim, [self]) and \
+                    any(self.target not in si.social_group for si in _conversations_to_finish(st, self.sim)):
+                return {self.sim}
+        except Exception:
+            _hook_error(st, "own_order_waits")
+        return original(self, *args, **kwargs)
+    return sims4friends_get_sims_with_invalid_paths
+
+
+def _conversations_to_finish(st, sim):
+    """The Sim's conversations in which another player has ordered something that is not over yet."""
+    found = []
+    for si in sim.si_state:
+        group = si.social_group if si.cancel_on_user_directed_action else None
+        # An order that has not begun yet knows its target only, not the group.
+        if group is not None and any(i.target is sim or i.social_group is group
+                                     for other in group if other is not sim
+                                     for i in _orders(st, other, other.queue)):
+            found.append(si)
+    return found
+
+
+def _orders(st, sim, interactions):
+    """Those a player chose in the menu for their Sim and that are not over yet; none for a Sim nobody controls."""
+    if sim.id not in _players_sims(st):
+        return []
+    return [i for i in interactions if i.sim is sim and i.context.source == i.context.SOURCE_PIE_MENU and not i.is_finishing]
+
+
 # ---- dragging objects. The game knows one player: what is being dragged is
 # kept in four attributes of its one Client. Every remote player has a set of
 # its own (PeerIdentity.drag), swapped in while a command of that player runs.
@@ -720,6 +817,12 @@ _WORLD_HOOKS = (
     ("situation_end", "situations.base_situation", "BaseSituation", "on_remove", _wrap_situation_end),
     ("goal_dialogs", "situations.situation_goal", "SituationGoal", "_display_goal_completed_dialogs",
      _wrap_goal_dialogs),
+    ("adventure_dialog", "interactions.utils.adventure", "AdventureMoment", "_get_dialog", _wrap_adventure_dialog),
+    ("social_wait", "interactions.social.social_super_interaction", "SocialSuperInteraction", "_check_target_status",
+     _wrap_social_wait),
+    ("own_order", "interactions.interaction_queue", "InteractionQueue", "_on_user_driven_action", _wrap_own_order),
+    ("own_order_waits", "interactions.base.super_interaction", "SuperInteraction", "get_sims_with_invalid_paths",
+     _wrap_own_order_waits),
     ("start_drag", "server.client", "Client", "start_live_drag", _wrap_start_drag),
     ("cancel_drag", "server.client", "Client", "cancel_live_drag", _wrap_of_dragger),
     ("send_drag_cancel", "server.client", "Client", "send_live_drag_cancel", _wrap_of_dragger),
@@ -1426,16 +1529,14 @@ def _make_console_command(st, name):
 # c_api_house_inv_obj_added(zone, household, id, definition); out of it create,
 # place, then c_api_house_inv_obj_removed; sold from it only _removed and the
 # money; undoing is the same backwards, under the same id.
-# [A] Another colour: c_api_set_object_state_index(id, state, zone). It is the only function for the look of an
-# object that Simulation_x64.dll names. Not seen in the game yet.
+# Another colour is another definition: the program calls the object's own method set_definition(definition_id, False).
 # At a player none of it is seen: the own game's object
 # messages are muted, and the host knows nothing of it.
 _BUY_CALLS = (
     ("build_buy", ("c_api_buildbuy_session_begin", "c_api_buildbuy_session_end", "c_api_set_object_location",
                    "c_api_set_object_location_ex", "c_api_modify_household_funds", "c_api_house_inv_obj_added",
                    "c_api_house_inv_obj_removed")),
-    ("objects.system", ("c_api_create_object", "c_api_destroy_object", "c_api_reset_object",
-                        "c_api_set_object_state_index")),
+    ("objects.system", ("c_api_create_object", "c_api_destroy_object", "c_api_reset_object")),
 )
 
 
@@ -1446,10 +1547,10 @@ class BuyRefused(Exception):
 def _wrap_buy(_module, name):
     """Handler "buy": (name, original, args), decides what runs here."""
     def factory(st, original):
-        def sims4friends_buy(*args):
+        def sims4friends_buy(*args, **kwargs):
             handler = st["handlers"].get("buy")
-            if handler is None:
-                return original(*args)
+            if handler is None or kwargs:           # the program names no arguments
+                return original(*args, **kwargs)
             return handler(name, original, args)
         return sims4friends_buy
     return factory
@@ -1477,7 +1578,8 @@ def _wrap_traced(module, name):
 
 
 # The trace comes second and so lies on top: it also logs what the handler "buy" keeps from the game.
-_BUY_HOOKS = _hooks_for("buy", _BUY_CALLS, _wrap_buy) + _hooks_for("trace", _BUY_CALLS + (
+_BUY_HOOKS = (("buy set_definition", "objects.client_object_mixin", "ClientObjectMixin", "set_definition",
+               _wrap_buy("", "set_definition")),) + _hooks_for("buy", _BUY_CALLS, _wrap_buy) + _hooks_for("trace", _BUY_CALLS + (
     ("build_buy", ("c_api_wall_contour_update", "c_api_buildbuy_zones_changed")),
     ("objects.system", ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object",
                         "c_api_set_modular_pieces", "c_api_clear_modular_pieces")),
@@ -1652,6 +1754,8 @@ def buy_closure(steps):
             elif step[0] in ("place", "move", "destroy", "look") and step[1] not in made \
                     and zone.find_object(step[1]) is None:
                 raise BuyRefused(lang.wire("%s does not exist at the host") % step[1])
+            elif step[0] == "look" and services.definition_manager().get(step[2]) is None:
+                raise BuyRefused(lang.wire("%s does not exist at the host") % step[2])
             elif (step[0] == "take" or step[0] == "store" and not step[2] and step[1] not in made
                   and zone.find_object(step[1]) is None) \
                     and not bb.object_exists_in_household_inventory(step[1], services.active_household_id()):
@@ -1704,7 +1808,7 @@ def buy_closure(steps):
                     raise BuyRefused(lang.wire("Money %+d refused") % amount)
                 done.append("money %+d" % amount)
             elif kind == "look":
-                system.c_api_set_object_state_index(step[1], step[2], zone_id)
+                zone.find_object(step[1]).set_definition(step[2], False)
                 done.append("%s looks different (%d)" % (step[1], step[2]))
             elif kind == "destroy":
                 obj_id = step[1]
@@ -2103,6 +2207,62 @@ def _send_panels(sim_info):
                 log.exception("Panel of a Sim cannot be sent: %s" % name)
 
 
+def in_build_buy():
+    """Is this PC's own buy or build mode open?"""
+    import services
+    return bool(services.current_zone().is_in_build_buy)
+
+
+def _show_anew(gone, wanted):
+    """Deletes the objects `gone` (ids) from the view, then creates `wanted`, parents first.
+    -> (removed, created, wanted in that order)."""
+    import distributor.ops
+    import distributor.system
+    from graph_algos import topological_sort
+    from protocolbuffers.Consts_pb2 import MGR_OBJECT
+    journal = distributor.system.Distributor.instance().journal
+    removed = 0
+    for obj_id in gone:
+        seed = journal.JournalSeed(distributor.ops.ObjectDelete(), int(obj_id), MGR_OBJECT, None)
+        journal.entries.append(journal._build_journal_entry(seed))
+        removed += 1
+    flush_output()
+    try:
+        order = topological_sort(wanted, lambda obj: obj.get_create_after_objs())
+    except Exception:
+        log.exception("Order of the objects cannot be found, unordered")
+        order = wanted
+    created = 0
+    for obj in order:
+        try:
+            op = obj.get_create_op()
+            if op is not None:
+                journal.add(obj, op)
+                created += 1
+        except Exception:
+            if _throttle.ok("copy_create"):
+                log.exception("Object %s cannot be created" % getattr(obj, "id", "?"))
+    return removed, created, order
+
+
+def renew_objects(obj_ids):
+    """Host role: shows objects anew, with everything that stands on them. -> how many.
+    SEEN IN THE GAME (17.12.): if an object is moved by somebody else while it is held in the own buy mode, it falls out
+    of the hand and stays invisible, also when its place is sent again. A delete and a create bring it back, even
+    while it is held."""
+    import services
+    manager, wanted = services.object_manager(), []
+    for obj_id in obj_ids:
+        obj = manager.get(int(obj_id))
+        if obj is None or obj.is_sim or not obj.visible_to_client:
+            continue
+        group = [obj] + list(obj.get_all_children_gen())
+        if not any(one.is_sim for one in group):
+            wanted += [one for one in group if one not in wanted]
+    _show_anew([obj.id for obj in wanted], wanted)
+    return len(wanted)
+
+
 def copy_world(theirs):
     """Host role: replaces what a player's game shows of the lot by the host's
     world, for the caller to route to that player alone, the way the game
@@ -2122,33 +2282,8 @@ def copy_world(theirs):
     SEEN IN THE GAME (15.12.): a player's client took the deletes and creates
     of all 917 objects of a lot, sims included."""
     import services
-    import distributor.ops
-    import distributor.system
-    from graph_algos import topological_sort
-    from protocolbuffers.Consts_pb2 import MGR_OBJECT
-    journal = distributor.system.Distributor.instance().journal
-    removed = 0
-    for obj_id in theirs:
-        seed = journal.JournalSeed(distributor.ops.ObjectDelete(), int(obj_id), MGR_OBJECT, None)
-        journal.entries.append(journal._build_journal_entry(seed))
-        removed += 1
-    flush_output()
     wanted = [obj for obj in services.object_manager().values() if getattr(obj, "visible_to_client", False)]
-    try:
-        order = topological_sort(wanted, lambda obj: obj.get_create_after_objs())
-    except Exception:
-        log.exception("Order of the objects cannot be found, unordered")
-        order = wanted
-    created = 0
-    for obj in order:
-        try:
-            op = obj.get_create_op()
-            if op is not None:
-                journal.add(obj, op)
-                created += 1
-        except Exception:
-            if _throttle.ok("copy_create"):
-                log.exception("Object %s cannot be created" % getattr(obj, "id", "?"))
+    removed, created, order = _show_anew(theirs, wanted)
     for obj in order:
         if not getattr(obj, "is_sim", False):
             continue

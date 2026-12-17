@@ -62,10 +62,9 @@ LATE_SHOW_OPS = frozenset((172, 181, 211, 121, 88, 283, 138, 146, 137, 1266, 133
 # stood still during the round, what it says about them is from before.
 HOST_PANEL_OPS = frozenset((172, 121, 88, 133, 99, 137, 138, 1266, 283))
 OBJECT_CREATE, OBJECT_DELETE = 41, 1       # DistributorOps operation types
-BUY_WATCH_OPS = {41: "new", 1: "gone", 3: "place", 80: "reset"}     # logged while the own buy mode is open
+OP_RESET = 80                # of an object; every move in a buy mode ends with one
 STOCK_PART = 1024 * 1024     # so much saved data in one "stock" message (a frame holds 8 MB)
 MAX_STOCK_DATA = 48 * 1024   # saved data (base64) of one object a player may send; a command holds 64 kB
-BUY_TOUCH_SECONDS = 10.0     # two players at one object within this: logged at the host
 COPY_WAIT = 120             # seconds a player's loading screen waits for the host's world after a travel
 BEHIND_WARN = 2.0           # seconds a player may be behind or hear nothing from the host
 SLOW_PING = 500             # milliseconds of a round trip that are logged as a warning
@@ -773,8 +772,7 @@ class HostCtl(object):
         self.diag_left = 3000
         self.diag_ops = {}
         self.open_windows = collections.OrderedDict()    # dialog id -> OpenWindow
-        self.only_for = None           # player who alone gets what is sent right now
-        self.buy_touch = {}            # object -> (player, time) of the last buy mode step on it
+        self.only_for = None           # peer number (also the host's) that alone gets what is sent right now
         self.stock_now = {}            # changes of the household inventory this tick: object id -> went in
         self.made_now = set()          # objects the host's world made / removed this tick (players get copies)
         self.gone_now = set()
@@ -1037,10 +1035,23 @@ class HostCtl(object):
             photo = self.rt.take_photo(message, peer.name) if peer.ready else None
             if photo is not None:
                 self._send_photos([photo], but=peer)
+        elif kind == "renew":
+            if peer.ready:
+                self._renew(message.get("ids") or (), peer.id, peer.name)
         elif kind == "ping":
             self.rt.send_control(peer_id, "pong", id=message.get("id"))
         elif kind == "pong":
             self.rt.on_pong(peer_id, message)
+
+    def _renew(self, obj_ids, peer_id, name):
+        """Objects somebody else moved during a buy mode: whoever held one there does not see it any more."""
+        try:
+            with self._only_to(peer_id, "renew"):
+                count = self.rt.hooks.renew_objects(obj_ids)
+            if count:
+                log.info("Host: %d objects shown anew to %s" % (count, name))
+        except Exception:
+            log.exception("Host: objects could not be shown anew to %s" % name)
 
     def _send_photos(self, pictures, but=None):
         """Always ahead of the photos that show them."""
@@ -1158,11 +1169,11 @@ class HostCtl(object):
             log.info("Comparison with %s: same (%s)" % (peer.name, ", ".join(sorted(mine)) or "nothing readable"))
 
     @contextlib.contextmanager
-    def _only_to(self, peer, name):
-        """While this is open, what the game sends goes to `peer` alone."""
+    def _only_to(self, peer_id, name):
+        """While this is open, what the game sends goes to this peer alone."""
         self._flush_output(name)
         self.flush()
-        self.only_for = peer
+        self.only_for = peer_id
         try:
             yield
             self.rt.hooks.flush_output()
@@ -1183,7 +1194,7 @@ class HostCtl(object):
         began = self.rt.clock()
         if theirs:
             try:
-                with self._only_to(peer, "copy"):
+                with self._only_to(peer.id, "copy"):
                     result = self.rt.hooks.copy_world(theirs)
             except Exception:
                 log.exception("Host: world could not be sent to %s" % peer.name)
@@ -1206,7 +1217,7 @@ class HostCtl(object):
     def _resend_interface(self, peer):
         """Replaces what the player's game still shows from loading on its own."""
         try:
-            with self._only_to(peer, "interface"):
+            with self._only_to(peer.id, "interface"):
                 self.rt.hooks.resend_interface()
         except Exception:
             log.exception("Host: queues and Sim bar for %s could not be sent" % peer.name)
@@ -1407,20 +1418,6 @@ class HostCtl(object):
         self.flush()   # the player's menu should not wait for the next tick
         return result
 
-    def _note_buy_touch(self, peer, steps):
-        """For the case of two players at the same object (it must not vanish): who touched which
-        object last, and a warning if somebody else did so shortly before."""
-        now = self.rt.clock()
-        for step in steps:
-            if step[0] in ("place", "move", "destroy", "look") and len(step) > 1:
-                last = self.buy_touch.get(step[1])
-                if last is not None and last[0] != peer.name and now - last[1] < BUY_TOUCH_SECONDS:
-                    log.warn("Host: %s and %s touched object %s shortly after each other (%.1f s, %s)" % (
-                        last[0], peer.name, step[1], now - last[1], step[0]))
-                self.buy_touch[step[1]] = (peer.name, now)
-        if len(self.buy_touch) > 500:
-            self.buy_touch = dict(item for item in self.buy_touch.items() if now - item[1][1] < BUY_TOUCH_SECONDS)
-
     def _on_buy(self, peer, args):
         """A player's buy mode: what it bought, moved or sold happens in the
         host's world, with the program's own functions; the stream brings it to
@@ -1434,7 +1431,6 @@ class HostCtl(object):
         refused = self._not_now(peer)
         if refused is not None:
             return refused
-        self._note_buy_touch(peer, steps)
         buy = self.rt.hooks.buy_closure(steps)
         result = None
         try:
@@ -1442,6 +1438,8 @@ class HostCtl(object):
                 did = self.rt.hooks.run_as_peer(peer.identity, lambda _session_id=None: buy(), ())
                 self.rt.stats["commands_run"] += 1
                 log.info("Host: buy mode of %s: %s" % (peer.name, did))
+            if self.rt.hooks.in_build_buy():        # the host player may hold it; the others ask for themselves
+                self._renew([s[1] for s in steps if s[0] in ("move", "place")], proto.HOST_PEER, "the host")
         except self.rt.hooks.BuyRefused as exc:
             # What came before stays done; the player's own world keeps the rest.
             result = wire.REFUSED + str(exc)
@@ -1759,8 +1757,10 @@ class HostCtl(object):
         if msg_id == numbers.travel:
             self._travel(data)
             return True                          # each game travels by itself
+        if self.only_for == proto.HOST_PEER:
+            return True
         if self.only_for is not None:
-            self._queue(self.only_for.id, msg_id, data)
+            self._queue(self.only_for, msg_id, data)
             return False
         if msg_id in numbers.private:
             peer = self.remote_peer
@@ -2067,6 +2067,7 @@ class ClientCtl(object):
         self.buy_steps = []            # the own buy mode's calls for the host (wire.encode_buy), sent each tick
         self.buy_new = {}              # object bought here -> its "create" step, until it is placed
         self.buy_reset = set()         # objects the buy mode moved (it resets them at their new place)
+        self.buy_own = set()           # objects whose next reset from the host answers a step of the own buy mode
         self.in_buy = False            # the own buy mode is open (only then its calls go to the host)
         self.buy_made = {}             # command number -> objects this buy made here (gone again if refused)
         self.blocked_told = set()
@@ -2379,6 +2380,7 @@ class ClientCtl(object):
         real and the stream brings it back."""
         if name in ("c_api_buildbuy_session_begin", "c_api_buildbuy_session_end"):
             self.in_buy = name.endswith("begin")
+            self.buy_own.clear()
             if self.active:
                 log.info("Player: buy mode %s" % ("opened" if self.in_buy else "closed"))
             return original(*args)
@@ -2412,10 +2414,10 @@ class ClientCtl(object):
                 obj_id = hooks.object_id_of(args[1])
                 if self.buy_new.pop(obj_id, None) is None:
                     self._buy_step(["destroy", obj_id])
-            elif name == "c_api_set_object_state_index":
-                obj_id, look = int(args[0]), int(args[1])
+            elif name == "set_definition":
+                obj_id, look = int(args[0].id), int(args[1])
                 if obj_id in self.buy_new:
-                    self.buy_new[obj_id][3] = look       # not placed yet: bought in this colour
+                    self.buy_new[obj_id][2] = look       # not placed yet: bought in this colour
                 else:
                     self._buy_step(["look", obj_id, look])
             else:
@@ -2482,6 +2484,7 @@ class ClientCtl(object):
             log.info("Player: buy mode to the host: %s" % ", ".join(
                 "%s %s" % (s[0], s[1]) for s in part))
             self._send_command(wire.BUY_COMMAND, (wire.encode_buy(part),))
+            self.buy_own.update(s[1] for s in part if s[0] == "move")
             self.buy_made[self.cmd_seq] = [s[1] for s in part if s[0] == "create"]
             while len(self.buy_made) > 50:
                 self.buy_made.pop(min(self.buy_made))
@@ -2622,6 +2625,7 @@ class ClientCtl(object):
         (log.warn if millis > SLOW_PING else log.info)(text)
         made = self.buy_made.pop(message.get("seq"), [])
         if sent[1] == wire.BUY_COMMAND and message.get("result") != wire.DONE:
+            self.buy_own.clear()                # no answer comes
             # The host did none of it: what this game made for it goes again (nobody saw it, the output is muted).
             gone = self.rt.hooks.destroy_local(made)
             log.warn("Player: buy mode refused by the host (%s), removed here: %s" % (message.get("result"), gone))
@@ -2784,8 +2788,8 @@ class ClientCtl(object):
             if msg_id == self._menu_id() and self.menu_asked is not None:
                 self._menu_shown()
             self._note_drag(msg_id, data)
-            if self.in_buy:
-                self._note_buy_stream(msg_id, data)
+            if self.in_buy and msg_id == self.rt.hooks.ids().view_update:
+                self._note_moved(data)
             try:
                 if inject(msg_id, data):
                     self.rt.stats["injected"] += 1
@@ -2810,21 +2814,19 @@ class ClientCtl(object):
             log.warn("Player: %.1f s behind, %d messages waiting" % (
                 now - self.inbox_since, len(self.inbox)))
 
-    def _note_buy_stream(self, msg_id, data):
-        """While the own buy mode is open: what the host changes at objects. If something jumps out of the
-        player's hand, this shows what came just before."""
-        if msg_id != self.rt.hooks.ids().view_update:
-            return
-        seen = []
+    def _note_moved(self, data):
+        """While the own buy mode is open: what somebody else moves may be in the player's hand, the program does not
+        say. The host shows it anew (gamehooks.renew_objects)."""
         try:
-            for op, entry in pbwire.view_update_operations(data):
-                kind = pbwire.operation_type(op)
-                if kind in BUY_WATCH_OPS:
-                    seen.append("%s %s" % (BUY_WATCH_OPS[kind], pbwire.entry_object_id(entry)))
+            reset = set(pbwire.entry_object_id(entry) for op, entry in pbwire.view_update_operations(data)
+                        if pbwire.operation_type(op) == OP_RESET)
         except pbwire.WireError:
             return
-        if seen:
-            log.info("Player: in buy mode from the host: %s" % ", ".join(seen[:12]) + (" …" if len(seen) > 12 else ""))
+        reset.discard(None)
+        if reset & self.buy_own:
+            self.buy_own -= reset           # what stands on an object is reset along with it
+        elif reset:
+            self.rt.send_control(proto.HOST_PEER, "renew", ids=sorted(reset))
 
     def status_lines(self):
         return [Text("Player: %s, let in by the host: %s, Sim: %s",

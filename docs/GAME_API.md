@@ -349,6 +349,16 @@ finally: peer.choice_menu, peer.interaction_parameters = client._choice_menu, cl
   `sims.household.Household.MAXIMUM_SIZE` = `Tunable(int, default 8)` [V default value; tuning value A]. With 9 players
   (host + 8) one household is not enough: two share a Sim or one watches.
 
+### 5.5 Orders for Sims in one conversation (scripts 1.130 and the game, Dec 17)
+
+- [V] An order for a Sim ends what it is doing if that has `cancel_on_user_directed_action`
+  (`InteractionQueue._on_user_driven_action`); for a conversation everything the other Sim still has waiting goes with it.
+- [V] The queue leaves an order waiting while `SuperInteraction.get_sims_with_invalid_paths` names Sims, and looks again when their
+  interactions change.
+- [V] A conversation whose other Sim is busy waits in the queue (`SocialSuperInteraction._check_target_status`) and is cancelled
+  after ten minutes of the game since `_waiting_start_time`.
+- [V] Of `interactions.choices` only the menu's latest revision can be chosen from, once.
+
 ## 6. Life cycle and tick
 
 ### 6.1 Entry points (`simulation/areaserver.pyc`)
@@ -542,6 +552,9 @@ n.show_dialog()
   each on its own, only once the world is loaded): `ScreenSlam.send_screen_slam_message` (silent with `active_sim_only`,
   the default, for all other Sims), `BaseSituation.on_remove` (the medal at the end of an event goes to the active Sim,
   even if it was not there), `SituationGoal._display_goal_completed_dialogs`.
+- [V] Questions after an interaction (`AdventureMoment`): the owner is the Sim that acts, also if the answer gives its trait to
+  the other one (`AddTraitLootOp`, subject `TargetSim`). In the tuning of 1.130 that is so for 40 of 1237: 36 “likes/dislikes”
+  after conversations (EP13) and four outings of pets.
 - [V] More operations for one player (hint from s4-online, numbers and senders checked against the game):
   - Panels on the channel of their Sim: `TAKE_PHOTO` (262), `NOTEBOOK_VIEW` (252), `BOOK_VIEW` (900, spellbook),
     `UNIVERSITY_ENROLLMENT_WIZARD` (950). `COMMUNITY_POLICY_BOARD` (1000) has no owner, but `sim_id`=1.
@@ -633,8 +646,13 @@ whoever had selected it last counts (`HostCtl.last_player`); so somebody with tw
   `c_api_set_object_location_ex(zone, id, surface, transform, parent, (1, 0), slot_hash)`. Taking a chair from the table: a move
   with parent 0. Moving a table is one call; its things come along.
 - [V] Undoing a sale: `c_api_create_object` with the old number, place, money with reason 3.
-- [A] Another colour: `objects.system.c_api_set_object_state_index(id, state, zone)`. In a round nothing else of buy mode
-  showed it, and `Simulation_x64.dll` names no other function for the look of an object.
+- [V] Another colour (Dec 17): every colour is a definition of its own. The program fetches the object with
+  `objects.system.c_api_find_object(id, zone)` and calls its method `set_definition(def_id, False)`; no other `c_api_*`
+  function is called. It sends the operations 105, 8, 105, 4, 5, 14, 75, 183.
+- [V] An object somebody else moves while it is held (Dec 17; operations 58, 105, 3, 80, 25, 27, 3, 3, 404): it falls out of the hand
+  as a dark shape and is invisible after the next click, also if its place is sent again or buy mode is closed. `OBJECT_DELETE`
+  and `OBJECT_CREATE` bring it back, also while it is held; after that it can be picked up as usual. Things standing on an
+  object get a reset (80) of their own along with it.
 - [V] Household inventory (Dec 16). Putting away: `c_api_destroy_object(zone, id)`, then
   `build_buy.c_api_house_inv_obj_added(zone, household, id, def_id)`, no money. Taking out: create with the same number, place, then
   `c_api_house_inv_obj_removed(…)`. Selling from it: only `_removed` and the money; undoing that: money and `_added`.

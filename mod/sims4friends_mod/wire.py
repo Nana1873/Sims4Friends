@@ -159,7 +159,7 @@ def encode_buy(steps):
     ["move", ...] with the same values (after the game moved it itself),
     ["funds", amount, reason], ["destroy", obj_id],
     ["store", obj_id, data] into the household inventory (data: "" for an object of the world, else its saved
-    data as base64), ["take", obj_id] out of it, ["look", obj_id, state] another colour. surface: 3 numbers or None, transform: 7 numbers."""
+    data as base64), ["take", obj_id] out of it, ["look", obj_id, definition_id] another colour. surface: 3 numbers or None, transform: 7 numbers."""
     return json.dumps(steps, separators=(",", ":"))
 
 

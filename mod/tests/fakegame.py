@@ -8,15 +8,19 @@ import functools
 import inspect
 import sys
 import types
+import weakref
 
 from sims4friends_mod import pbwire   # the test modules put mod/ on sys.path first
 
-MODULE_NAMES = ("objects", "objects.system", "objects.object_enums",
+MODULE_NAMES = ("objects", "objects.system", "objects.client_object_mixin", "objects.object_enums",
                 "omega", "game_services", "sims4", "sims4.commands", "sims4.common", "zone", "services",
                 "clock", "distributor", "distributor.system", "ui", "ui.screen_slam", "situations",
                 "situations.base_situation", "situations.situation_goal", "server", "server.client", "ui.ui_dialog",
                 "server_commands", "server_commands.live_drag_commands", "routing", "sims4.math", "sims4.log",
-                "interactions", "interactions.interaction_messages", "zone_spin_up_service", "build_buy")
+                "interactions", "interactions.interaction_messages", "interactions.utils",
+                "interactions.utils.adventure", "interactions.utils.loot_ops", "interactions.social",
+                "interactions.social.social_super_interaction", "interactions.interaction_queue",
+                "interactions.base.super_interaction", "zone_spin_up_service", "build_buy")
 
 
 def op(op_type, data=b""):
@@ -106,6 +110,9 @@ class SimInfo(object):
 
     def get_sim_instance(self):
         return self if self.here else None
+
+    def ref(self):
+        return weakref.ref(self)
 
 
 class Client(object):
@@ -400,13 +407,20 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     # ---- zone
     zone = types.ModuleType("zone")
 
+    class ClientObjectMixin(Thing):
+        def set_definition(self, definition_id, ignore_rig_footprint=False):
+            fake.buy_calls.append(("look", self.id, definition_id))
+            self.definition.id = definition_id
+            return True
+    mixin = types.ModuleType("objects.client_object_mixin")
+    mixin.ClientObjectMixin = ClientObjectMixin
     fake.things = {}
     for i in (501, 502, 503):
-        fake.things[i] = Thing(i, fake.things)
+        fake.things[i] = ClientObjectMixin(i, fake.things)
 
     # ---- objects
     def create_object(definition_id, obj_id=0, obj_state=0, loc_type=None):
-        thing = fake.things[obj_id] = Thing(obj_id, fake.things)
+        thing = fake.things[obj_id] = ClientObjectMixin(obj_id, fake.things)
         thing.definition.id, thing.state_index, thing.loc_type = definition_id, obj_state, loc_type
         return thing
     objects = types.ModuleType("objects")
@@ -436,11 +450,6 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     objects.system.c_api_create_object = c_api_create_object
     objects.system.c_api_destroy_object = c_api_destroy_object
     objects.system.c_api_reset_object = c_api_reset_object
-
-    def c_api_set_object_state_index(obj_id, state_index, zone_id):
-        fake.buy_calls.append(("look", obj_id, state_index))
-        fake.things[obj_id].state_index = state_index
-    objects.system.c_api_set_object_state_index = c_api_set_object_state_index
     for name in ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object",
                  "c_api_set_modular_pieces", "c_api_clear_modular_pieces"):
         setattr(objects.system, name, lambda *args: None)
@@ -508,8 +517,12 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     buffers.FileSerialization_pb2 = types.SimpleNamespace(
         ObjectData=ObjectData, ObjectList=lambda: types.SimpleNamespace(objects=[]))
     fake.file_buffers = buffers
-    build_buy.c_api_buildbuy_session_begin = lambda zone_id, account_id: True
-    build_buy.c_api_buildbuy_session_end = lambda zone_id, account_id, zone_data_change=0: True
+
+    def session(is_open):
+        fake.zone.is_in_build_buy = is_open
+        return True
+    build_buy.c_api_buildbuy_session_begin = lambda zone_id, account_id: session(True)
+    build_buy.c_api_buildbuy_session_end = lambda zone_id, account_id, zone_data_change=0: session(False)
     for name in ("c_api_wall_contour_update", "c_api_buildbuy_zones_changed"):
         setattr(build_buy, name, lambda *args: None)
     build_buy.c_api_set_object_location_ex = c_api_set_object_location_ex
@@ -531,6 +544,7 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
             self.id = zone_id
             self.is_zone_running = True
             self.is_zone_shutting_down = False
+            self.is_in_build_buy = False
             self.loading_finished = 0
             self.ui_dialog_service = types.SimpleNamespace(dialog_respond=respond)
 
@@ -597,11 +611,14 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     fake.slot_name = slot_name
     services.client_manager = lambda: ClientManager()
     services.sim_info_manager = lambda: SimInfoManager()
+    services.definition_manager = lambda: types.SimpleNamespace(get=lambda i: i if i < 100000000 else None)
     services.current_zone = lambda: fake.zone
     services.game_clock_service = lambda: fake.game_clock
     services.server_clock_service = lambda: types.SimpleNamespace(ticks=lambda: fake.server_ticks)
     services.get_persistence_service = lambda: Persistence()
     services.active_sim_info = lambda: fake.client.active_sim_info
+    fake.sim_now = 100                # minutes of the game
+    services.time_service = lambda: types.SimpleNamespace(sim_now=fake.sim_now)
     services.active_household_id = lambda: 4242
     services.active_household = lambda: types.SimpleNamespace(id=4242, funds=types.SimpleNamespace(money=fake.funds))
 
@@ -690,6 +707,70 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
             owner = services.active_sim_info().id
             fake.distributor.add_event(40, pbwire.varint_field(1, 60) + pbwire.varint_field(5, owner), immediate=True)
     situation_goal.SituationGoal = SituationGoal
+
+    # ---- questions after an interaction (interactions/utils/adventure.pyc)
+    adventure = types.ModuleType("interactions.utils.adventure")
+    loot_ops = types.ModuleType("interactions.utils.loot_ops")
+
+    class AddTraitLootOp(object):
+        def __init__(self, subject):
+            self.subject = subject
+    loot_ops.AddTraitLootOp = AddTraitLootOp
+
+    class AdventureMoment(object):
+        """The Sim `actor` did something with `target`; one answer gives a trait to each of `subjects`."""
+        def __init__(self, actor, target, subjects):
+            self._sim = actor
+            self.resolver = types.SimpleNamespace(get_participant={"Actor": actor, "TargetSim": target}.get)
+            loot = types.SimpleNamespace(
+                get_loot_ops_gen=lambda resolver: iter([(object(), False)] + [(AddTraitLootOp(s), False) for s in subjects]))
+            result = types.SimpleNamespace(loot_actions=(loot,))
+            self._finish_actions = (types.SimpleNamespace(action_results=(result,)),)
+
+        def _get_dialog(self):
+            return types.SimpleNamespace(_owner=self._sim.ref())
+
+        def run_adventure(self):
+            owner = self._get_dialog()._owner().id
+            fake.distributor.add_event(40, pbwire.varint_field(1, 60) + pbwire.varint_field(5, owner), immediate=True)
+    adventure.AdventureMoment = AdventureMoment
+
+    # ---- a conversation that waits for the other Sim (interactions/social/social_super_interaction.pyc)
+    social = types.ModuleType("interactions.social.social_super_interaction")
+
+    sup = types.ModuleType("interactions.base.super_interaction")
+
+    class SuperInteraction(object):
+        def get_sims_with_invalid_paths(self):
+            return set()
+    sup.SuperInteraction = SuperInteraction
+
+    class SocialSuperInteraction(SuperInteraction):
+        cancel_on_user_directed_action = True
+
+        def __init__(self, sim, target_sim, source="menu"):
+            self.sim, self.target, self.target_sim, self.is_finishing = sim, target_sim, target_sim, False
+            self.context = types.SimpleNamespace(source=source, SOURCE_PIE_MENU="menu")
+            self._waiting_start_time = services.time_service().sim_now
+            self.super_interaction, self.social_group = self, None
+
+        def _check_target_status(self):
+            if services.time_service().sim_now - self._waiting_start_time > 10:
+                self.is_finishing = True
+    social.SocialSuperInteraction = SocialSuperInteraction
+
+    # ---- an order for a Sim ends its conversation (interactions/interaction_queue.pyc)
+    queue = types.ModuleType("interactions.interaction_queue")
+
+    class InteractionQueue(list):
+        def __init__(self, sim):
+            self.sim = sim
+
+        def _on_user_driven_action(self, interaction):
+            for si in self.sim.si_state:
+                if si.cancel_on_user_directed_action and si is not interaction.super_interaction:
+                    si.is_finishing = True
+    queue.InteractionQueue = InteractionQueue
 
     # ---- distributor.system (one client, queued events; GAME_API 2.3)
     distributor = types.ModuleType("distributor")
@@ -783,6 +864,7 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     fake.marks_hit = False
 
     fake.modules = {"zone_spin_up_service": spin, "objects": objects, "objects.system": objects.system,
+                    "objects.client_object_mixin": mixin,
                     "build_buy": build_buy, "protocolbuffers": fake.file_buffers,
                     "objects.object_enums": objects.object_enums, "omega": omega, "game_services": game_services, "sims4": sims4,
                     "sims4.commands": commands, "sims4.common": common, "sims4.log": game_log,
@@ -794,7 +876,11 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
                     "server_commands": server_commands, "server_commands.live_drag_commands": drag_commands,
                     "routing": routing, "sims4.math": sims4_math,
                     "ui": ui, "ui.screen_slam": screen_slam, "situations": situations,
-                    "situations.base_situation": base_situation, "situations.situation_goal": situation_goal}
+                    "situations.base_situation": base_situation, "situations.situation_goal": situation_goal,
+                    "interactions.utils.adventure": adventure, "interactions.utils.loot_ops": loot_ops,
+                    "interactions.social.social_super_interaction": social,
+                    "interactions.interaction_queue": queue,
+                    "interactions.base.super_interaction": sup}
     for name, module in fake.modules.items():
         sys.modules[name] = module
 

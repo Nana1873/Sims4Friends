@@ -1749,6 +1749,59 @@ class WindowTest(HostCase):
             self.assertEqual(self.everybody(), [[question] if i == player else [] for i in range(4)])
             self.assertEqual(self.rt.hooks.active_sim_id(), 100)
 
+    def test_a_question_about_the_other_sim_goes_to_its_player(self):
+        """Seen in a round (17.12.): the player whose Sim had talked was asked what the host's Sim likes."""
+        infos, Moment = self.fake.sim_infos, sys.modules["interactions.utils.adventure"].AdventureMoment
+        nobodys = types.SimpleNamespace(id=999)
+        for target, subjects, player in ((infos[100], ["TargetSim"], 0), (infos[self.sim[3]], ["TargetSim"], 3),
+                                         (infos[100], ["Actor"], 2), (infos[100], ["Actor", "TargetSim"], 2),
+                                         (infos[100], [], 2), (nobodys, ["TargetSim"], 2), (None, ["TargetSim"], 2)):
+            Moment(infos[self.sim[2]], target, subjects).run_adventure()
+            question = (self.SHOW, pbwire.varint_field(1, 60) + pbwire.varint_field(5, self.sim[player]))
+            self.assertEqual(self.everybody(), [[question] if i == player else [] for i in range(4)])
+
+    def test_a_conversation_waits_for_another_players_busy_sim(self):
+        """Seen in the game (17.12.): after ten minutes of the game the order was gone."""
+        Social = sys.modules["interactions.social.social_super_interaction"].SocialSuperInteraction
+        mine, theirs = self.fake.sim_infos[self.sim[2]], self.fake.sim_infos[100]
+        nobodys = types.SimpleNamespace(id=999)
+        for sim in (mine, theirs, nobodys):
+            sim.si_state, sim.queue = [], []
+        for target, busy, source, waits in ((theirs, "menu", "menu", True), (theirs, "autonomy", "menu", False),
+                                            (theirs, None, "menu", False), (theirs, "menu", "autonomy", False),
+                                            (nobodys, "menu", "menu", False)):
+            target.si_state[:] = [Social(target, None, busy)] if busy else []
+            order = Social(mine, target, source)
+            mine.queue[:] = [order]
+            for _ in range(5):
+                self.fake.sim_now += 8
+                order._check_target_status()
+            self.assertEqual(order.is_finishing, not waits, (busy, source))
+
+    def test_an_order_does_not_end_what_another_player_still_wants_to_say(self):
+        """Seen in the game (17.12.): the other one's orders in the conversation were gone at once."""
+        Social = sys.modules["interactions.social.social_super_interaction"].SocialSuperInteraction
+        Queue = sys.modules["interactions.interaction_queue"].InteractionQueue
+        mine, theirs = self.fake.sim_infos[self.sim[2]], self.fake.sim_infos[100]
+        nobodys = types.SimpleNamespace(id=999)
+        for other, says, source, by, stays in ((theirs, 1, "menu", theirs, True), (theirs, 0, "menu", theirs, False),
+                                               (theirs, 1, "autonomy", theirs, False),
+                                               (theirs, 1, "menu", mine, False),       # only my own sentence, answered
+                                               (nobodys, 1, "menu", nobodys, False)):
+            group = [mine, other]
+            sides = []
+            for sim, target in ((mine, other), (other, mine)):
+                side = Social(sim, target)
+                side.social_group, sim.si_state, sim.queue = group, [side], Queue(sim)
+                sides.append(side)
+            other.queue.extend([Social(by, mine, source)] * says)
+            order, answer = Social(mine, None), Social(mine, other)
+            mine.queue._on_user_driven_action(order)
+            self.assertEqual(order.get_sims_with_invalid_paths(), {mine} if stays else set())       # it waits
+            self.assertEqual(answer.get_sims_with_invalid_paths(), set())
+            self.assertEqual(sides[0].is_finishing, not stays, (says, source))
+            self.assertTrue(sides[0].cancel_on_user_directed_action)      # afterwards as the game has it
+
     def test_a_renamed_game_class_costs_only_its_own_hook(self):
         module = sys.modules["situations.situation_goal"]
         del module.SituationGoal
@@ -1778,7 +1831,6 @@ class DragTest(HostCase):
     def setUp(self):
         HostCase.setUp(self)
         self.become_host()
-        self.things = self.fake.things
         self.clear()
 
     clear, got, everybody = WindowTest.clear, WindowTest.got, WindowTest.everybody
@@ -1805,14 +1857,14 @@ class DragTest(HostCase):
         self.assertEqual(self.shown(), [[], [(self.START, 501)], [], []])
         self.drop(1, 501)
         self.assertEqual(self.shown(), [[], [(self.END, 501)], [], []])
-        zone, surface, transform, parent, joint, slot = self.things[501].location
+        zone, surface, transform, parent, joint, slot = self.fake.things[501].location
         self.assertEqual((zone, tuple(surface), parent, joint, slot), (77, (77, 1, 0), 0, None, 0))
         self.assertEqual(tuple(transform.translation) + tuple(transform.orientation),
                          (1.5, 0.0, -2.25, 0.0, 1.0, 0.0, 0.0))
-        self.assertFalse(self.things[501].reserved)
+        self.assertFalse(self.fake.things[501].reserved)
         self.assertEqual(self.rt.host.drags, {})
         self.drop(1, 501, x=9.0)                           # not dragging it any more
-        self.assertEqual(self.things[501].location[2].translation.x, 1.5)
+        self.assertEqual(self.fake.things[501].location[2].translation.x, 1.5)
         self.assertEqual(self.shown(), [[], [(self.CANCEL, 501)], [], []])
 
     def test_where_the_host_put_a_players_object_is_logged(self):
@@ -1857,11 +1909,11 @@ class DragTest(HostCase):
         self.assertEqual(self.shown(), [[(self.START, 503)], [(self.START, 501)], [(self.START, 502)], []])
         self.assertEqual([o.id for o in self.fake.client._live_drag_objects], [503])
         self.drop(2, 502)
-        self.assertEqual([self.things[i].reserved for i in (501, 502, 503)], [True, False, True])
+        self.assertEqual([self.fake.things[i].reserved for i in (501, 502, 503)], [True, False, True])
         self.command(1, "live_drag.canceled", "501")
         self.fake.execute("live_drag.canceled", "503")
         self.assertEqual(self.shown(), [[(self.CANCEL, 503)], [(self.CANCEL, 501)], [(self.END, 502)], []])
-        self.assertFalse(any(thing.reserved for thing in self.things.values()))
+        self.assertFalse(any(thing.reserved for thing in self.fake.things.values()))
 
     def test_nobody_can_grab_what_somebody_else_is_dragging(self):
         self.command(1, "live_drag.start", "501", "1")
@@ -1871,20 +1923,20 @@ class DragTest(HostCase):
         self.assertEqual(self.shown(), [[(self.CANCEL, 501)], [], [(self.CANCEL, 501)], []])
         self.drop(1, 501)
         self.assertEqual(self.shown(), [[], [(self.END, 501)], [], []])
-        self.assertIsNotNone(self.things[501].location)
+        self.assertIsNotNone(self.fake.things[501].location)
         # the other way round
         self.fake.execute("live_drag.start", "502", "1")
         self.command(1, "live_drag.start", "502", "1")
         self.assertEqual(self.shown(), [[(self.START, 502)], [(self.CANCEL, 502)], [], []])
-        self.assertTrue(self.things[502].reserved)
+        self.assertTrue(self.fake.things[502].reserved)
 
     def test_the_game_ends_the_right_drag(self):
         self.fake.execute("live_drag.start", "503", "1")
         self.command(1, "live_drag.start", "501", "1")
         self.shown()
-        self.fake.client.cancel_live_drag(self.things[501])              # e.g. the object is destroyed
+        self.fake.client.cancel_live_drag(self.fake.things[501])              # e.g. the object is destroyed
         self.assertEqual(self.shown(), [[], [(self.CANCEL, 501)], [], []])
-        self.assertEqual([self.things[i].reserved for i in (501, 503)], [False, True])
+        self.assertEqual([self.fake.things[i].reserved for i in (501, 503)], [False, True])
         self.assertEqual([o.id for o in self.fake.client._live_drag_objects], [503])
 
     def test_selling_asks_the_player_who_sells(self):
@@ -1893,9 +1945,9 @@ class DragTest(HostCase):
         asked = [[m for m, _d in records if m == 40] for records in self.everybody()]
         self.assertEqual(asked, [[], [40], [], []])
         self.command(2, "ui.dialog.respond", "90", "1")
-        self.assertFalse(self.things[501].sold)
+        self.assertFalse(self.fake.things[501].sold)
         self.command(1, "ui.dialog.respond", "90", "1")
-        self.assertTrue(self.things[501].sold)
+        self.assertTrue(self.fake.things[501].sold)
         self.assertEqual(self.shown(), [[], [(self.END, 501)], [], []])
 
     def test_a_player_who_leaves_lets_go(self):
@@ -1906,11 +1958,11 @@ class DragTest(HostCase):
         self.link.control(1, "unready", reason="x")
         self.link.session("host", 0, [p for p in self.PEERS if p[0] != 2])
         self.fake.tick()
-        self.assertFalse(any(thing.reserved or thing.sold for thing in self.things.values()))
+        self.assertFalse(any(thing.reserved or thing.sold for thing in self.fake.things.values()))
         self.assertNotIn(40, [m for m, _d in self.got(0)])               # no sale question for the host
         self.assertEqual((self.rt.host.drags, dict(self.rt.host.open_windows), self.fake.dialogs), ({}, {}, {}))
         self.command(3, "live_drag.start", "501", "1")                   # free again
-        self.assertTrue(self.things[501].reserved)
+        self.assertTrue(self.fake.things[501].reserved)
 
     def test_a_stack_goes_on_with_its_next_object(self):
         self.command(1, "live_drag.start", "501", "1")
@@ -1926,8 +1978,8 @@ class DragTest(HostCase):
             self.shown()
             self.command(1, wire.DROP_COMMAND, text)
             self.assertEqual(self.shown(), [[], [(self.CANCEL, 501)], [], []])
-            self.assertFalse(self.things[501].reserved)
-            self.assertIsNone(self.things[501].location)
+            self.assertFalse(self.fake.things[501].reserved)
+            self.assertIsNone(self.fake.things[501].location)
 
     def test_a_players_buy_mode_happens_in_the_hosts_world(self):
         fake = self.fake
@@ -1960,9 +2012,10 @@ class DragTest(HostCase):
     def test_a_player_gives_an_object_another_colour(self):
         fake = self.fake
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["look", 501, 3]]))
-        self.assertEqual((fake.buy_calls, fake.things[501].state_index), ([("look", 501, 3)], 3))
+        self.assertEqual((fake.buy_calls, fake.things[501].definition.id), ([("look", 501, 3)], 3))
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["look", 501, 4], ["look", 999, 1]]))
-        self.assertEqual(fake.things[501].state_index, 3)                   # 999 is not there: nothing at all
+        self.command(1, wire.BUY_COMMAND, wire.encode_buy([["look", 501, 100000000]]))     # no such definition
+        self.assertEqual(fake.things[501].definition.id, 3)                 # 999 is not there: nothing at all
 
     def stock_told(self):
         return [m for _p, m in self.link.controls(1, "stock")]
@@ -2017,17 +2070,38 @@ class DragTest(HostCase):
                 for records in self.everybody()]
         self.assertEqual(seen, [[3, notice], [3, notice], [3], [3]])    # 70 at the buyer, 71 at the host
 
-    def test_two_players_at_one_object_are_logged(self):
-        number = [2.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0]
-        move = wire.encode_buy([["move", 501, [77, 0, 1], number, 0, [0, 0], 0]])
-        with mock.patch.object(runtime.log, "warn") as warn:
+    def test_an_object_moved_by_somebody_else_is_shown_anew(self):
+        """Seen in the game (17.12.): whoever held it in the own buy mode did not see it any more."""
+        bb = sys.modules["build_buy"]
+        move = wire.encode_buy([["move", 501, [77, 0, 1], [2.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0], 0, [0, 0], 0]])
+
+        def renew(ids):
+            self.fake.game_send(VIEW, view_update([entry(1, 101, [op(1, b"anew")])]))
+            return len(ids)
+
+        def got():
+            return [b"anew" in b"".join(d for _seq, records in self.batches(i) for _m, d in records) for i in (1, 2)]
+        with mock.patch.object(gamehooks, "renew_objects", side_effect=renew) as anew:
             self.command(1, wire.BUY_COMMAND, move)
-            self.command(1, wire.BUY_COMMAND, move)                 # the same player again: nothing
-            self.assertFalse([c for c in warn.call_args_list if "shortly after each other" in c[0][0]])
-            self.command(2, wire.BUY_COMMAND, move)
-            lines = [c[0][0] for c in warn.call_args_list if "shortly after each other" in c[0][0]]
-        self.assertEqual(len(lines), 1)
-        self.assertIn("501", lines[0])
+            anew.assert_not_called()                                # the host has no buy mode open
+            bb.c_api_buildbuy_session_begin(77, 1)
+            self.command(1, wire.BUY_COMMAND, move)
+            anew.assert_called_once_with([501])                     # the host player may hold it, alone
+            self.fake.tick()
+            self.assertEqual(got(), [False, False])
+            self.assertIn(b"anew", b"".join(d for _s, _m, d in self.fake.sent))
+            self.assertEqual(self.link.controls(None, "lend"), [])  # nothing is new or gone
+            bb.c_api_buildbuy_session_end(77, 1, None)
+            self.command(1, wire.BUY_COMMAND, move)
+            self.assertEqual(anew.call_count, 1)
+            self.fake.tick()
+            self.link.take()
+            self.fake.sent[:] = []
+            self.link.control(2, "renew", ids=[501])                # a player asks for it
+            self.fake.tick()
+        self.assertEqual(anew.call_args, mock.call([501]))
+        self.assertEqual(got(), [False, True])
+        self.assertNotIn(b"anew", b"".join(d for _s, _m, d in self.fake.sent))
 
     def test_players_get_copies_of_what_the_hosts_world_made(self):
         fake = self.fake
@@ -2047,7 +2121,7 @@ class DragTest(HostCase):
                      '["501",null,[0,0,0,0,0,0,1],0,null,0]', '[501,[1],[0,0,0,0,0,0,1],0,null,0]'):
             self.command(1, wire.DROP_COMMAND, text)
         self.command(1, wire.DROP_COMMAND)
-        self.assertIsNone(self.things[501].location)
+        self.assertIsNone(self.fake.things[501].location)
 
 
 class OnlyOnePlayerTest(HostCase):
@@ -2532,13 +2606,13 @@ class ClientTest(GameCase):
         fake.tick()
         self.assertEqual(self.buy_sent(), [[["funds", 72, 6], ["destroy", 502],
                                             ["move", 501, [77, 0, 1], number, 0, [3, 12], 0]]])
-        system.c_api_set_object_state_index(501, 2, 77)              # another colour
+        fake.things[501].set_definition(2, False)                   # another colour
         obj = system.c_api_create_object(77, 443087, 0, 0, 1, 0)
-        system.c_api_set_object_state_index(obj.id, 5, 77)           # before it is placed
+        obj.set_definition(5, False)                                # before it is placed
         bb.c_api_set_object_location_ex(77, obj.id, surface, here, 0, (0, 0), 0)
         fake.tick()
         self.assertEqual([[s[:4] for s in steps] for steps in self.buy_sent()],
-                         [[["look", 501, 2], ["create", obj.id, 443087, 5], ["place", obj.id, [77, 0, 1], number]]])
+                         [[["look", 501, 2], ["create", obj.id, 5, 0], ["place", obj.id, [77, 0, 1], number]]])
         self.link.session("idle", 0, [])                            # alone again: the game's own functions
         fake.tick()
         bb.c_api_modify_household_funds(-10, 4242, 5, 77)
@@ -2643,18 +2717,24 @@ class ClientTest(GameCase):
         fake.tick()
         self.assertEqual(sorted(here), [501, 502, 503])
 
-    def test_what_the_host_changes_during_the_own_buy_mode_is_logged(self):
-        bb = sys.modules["build_buy"]
+    def test_what_others_move_during_the_own_buy_mode_is_asked_for_anew(self):
+        bb, system = sys.modules["build_buy"], sys.modules["objects.system"]
         self.become_client()
-        update = view_update([entry(1, 501, [op(80), op(3)]), entry(1, 502, [op(7)])])
-        with mock.patch.object(runtime.log, "info") as info:
-            self.link.game(0, proto.CH_STREAM, wire.encode_batch(0, [(VIEW, update)]))
-            self.fake.tick()                                        # buy mode closed: not logged
-            bb.c_api_buildbuy_session_begin(77, 1)
-            self.link.game(0, proto.CH_STREAM, wire.encode_batch(1, [(VIEW, update)]))
+        update = view_update([entry(1, 501, [op(80), op(3)]), entry(1, 502, [op(80)]), entry(1, 503, [op(7)])])
+
+        def from_host(number):
+            self.link.game(0, proto.CH_STREAM, wire.encode_batch(number, [(VIEW, update)]))
             self.fake.tick()
-            lines = [c[0][0] for c in info.call_args_list if "in buy mode from the host" in c[0][0]]
-        self.assertEqual(lines, ["Player: in buy mode from the host: reset 501, place 501"])
+            return [m["ids"] for _p, m in self.link.controls(0, "renew")]
+        self.assertEqual(from_host(0), [])                          # buy mode closed
+        bb.c_api_buildbuy_session_begin(77, 1)
+        m, r = sys.modules["sims4.math"], sys.modules["routing"]
+        self.fake.things[501].location = m.Location(
+            m.Transform(m.Vector3(2.0, 0.0, 3.0), m.Quaternion(0.0, 0.0, 0.0, 1.0)), r.SurfaceIdentifier(77, 0, 1))
+        system.c_api_reset_object(77, 501)                          # moved by this player
+        self.fake.tick()
+        self.assertEqual(from_host(1), [])                          # the host's answer to that
+        self.assertEqual(from_host(2), [[501, 502]])                # somebody else
 
     def test_copies_of_the_hosts_objects_wait_for_the_world_and_go_again(self):
         fake, here = self.fake, self.fake.things

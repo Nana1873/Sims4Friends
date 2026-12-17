@@ -24,7 +24,6 @@ new=$(tail -n +$((n0+1)) "$L"); echo "$new" | grep -a "buy mode of\|WARN\|ERR" |
 ok=1
 echo "$new" | grep -aq "buy mode of Anna: $ID created (owner .*placed, money -160" || { echo "MISSING: purchase"; ok=0; }
 echo "$new" | grep -aq "buy mode of Anna: $ID moved" || { echo "MISSING: move"; ok=0; }
-echo "$new" | grep -aq "Anna and Ben touched object $ID shortly after each other" || { echo "MISSING: two at one object"; ok=0; }
 echo "$new" | grep -aq "buy mode of Anna: $ID into the household inventory" || { echo "MISSING: put away"; ok=0; }
 echo "$new" | grep -aq "buy mode of Anna: $ID created .*$ID out of the household inventory" || { echo "MISSING: taken out"; ok=0; }
 echo "$new" | grep -aq "buy mode of Anna: money +128, $ID removed" || { echo "MISSING: sale"; ok=0; }
