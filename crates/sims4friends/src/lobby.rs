@@ -4,6 +4,7 @@
 
 use sims4friends_doctor::packs::clean;
 use sims4friends_lang::{received, t, wire};
+use sims4friends_net::host::LOST_TEXT;
 use sims4friends_proto::{Lobby, LobbyPlayer, LobbyReport, PlayerState, SaveRef, HOST_PEER};
 
 /// At most this many pack codes are named per player; the rest is a count.
@@ -23,9 +24,9 @@ pub struct OwnLine {
     pub in_world: bool,
     /// The game was started but does not run.
     pub no_game: bool,
-    /// ... and it had been running before: closed or crashed.
-    pub game_closed: bool,
-    /// The game runs, but left the round's world without travelling (main menu).
+    /// The game was in the world of the running round.
+    pub was_in_world: bool,
+    /// The game left the world without travelling (main menu).
     pub left_world: bool,
     /// The game travels to the host's new lot: it counts as in the world.
     pub travelling: bool,
@@ -93,12 +94,10 @@ impl OwnPacks {
 /// compared in English; shown with [`received`].
 // lang: "Game not running"
 pub const NO_GAME: &str = "Game not running";
-/// Comes first instead when the game had been in the round's world and is not
-/// any more: closed, crashed or back in the main menu. Nobody waits for it, and
-/// in the middle of the round everybody loads anew (user, 17.12.: one state for
-/// all of it, its world is not the round's any more).
+/// Shown for [`LobbyPlayer::left`], whatever the reason: closed, crashed, main
+/// menu or connection lost (user, 17.12.: one state for all of it).
 // lang: "Left the round"
-pub const LEFT_ROUND: &str = "Left the round";
+const LEFT_ROUND: &str = "Left the round";
 /// In the detail of a player whose packs are only known from the folders.
 // lang: "Packs only guessed from the folders"
 pub const PACKS_GUESSED: &str = "Packs only guessed from the folders";
@@ -106,6 +105,21 @@ pub const PACKS_GUESSED: &str = "Packs only guessed from the folders";
 const NOT_LOADED: &str = " did not load";
 
 impl OwnLine {
+    /// The one rule for having left the round: the game was in its world and
+    /// is not any more. Nobody waits for it and everybody loads anew, because
+    /// its world is not the round's any more.
+    pub fn left(&self) -> bool {
+        let playing = self.mod_connected && (self.in_world || self.travelling);
+        self.was_in_world && !playing && (self.no_game || self.left_world)
+    }
+
+    /// The round is over: nothing of it counts for the next one.
+    pub fn round_over(&mut self) {
+        self.started = false;
+        self.no_game = false;
+        self.was_in_world = false;
+    }
+
     /// Where this player stands. Being in the world counts first (that is
     /// what the host's game waits for), then fetching a save, then the game.
     pub fn state(&self) -> PlayerState {
@@ -129,10 +143,8 @@ impl OwnLine {
             n => wire!("{n} mods did not load", n),
         };
         let mut detail: Vec<&str> = Vec::new();
-        if self.no_game && self.state() == PlayerState::Starting {
-            detail.push(if self.game_closed { LEFT_ROUND } else { NO_GAME });
-        } else if self.left_world && self.state() == PlayerState::InGame {
-            detail.push(LEFT_ROUND);
+        if self.no_game && !self.left() && self.state() == PlayerState::Starting {
+            detail.push(NO_GAME);
         }
         if self.packs.is_guess() {
             detail.push(PACKS_GUESSED);
@@ -148,6 +160,7 @@ impl OwnLine {
             detail: detail.join("; "),
             packs: Some(self.packs.all()),
             save_sha256: self.save_sha256.clone(),
+            left: self.left(),
         }
     }
 }
@@ -182,11 +195,10 @@ pub fn ready_clients(lobby: &Lobby) -> usize {
 }
 
 /// The players the host's game has to wait for: everybody in the locked
-/// lobby who is not in the world yet, but not who closed the game, went back
-/// to the main menu or left the session: nobody waits for that (user, 15.12.,
-/// 16.12. and 17.12.); whoever comes
-/// back loads anew anyway. A game that never came up yet (Steam asks, slow
-/// start) is still waited for. Nobody while the lobby is open.
+/// lobby who is not in the world yet, also while the connection is gone or the
+/// game does not come up (Steam asks, slow start). But not who left the round:
+/// nobody waits for that (user, 15.12. to 17.12.); whoever comes back loads
+/// anew anyway. Nobody while the lobby is open.
 pub fn expected(lobby: &Lobby) -> Vec<u16> {
     if !lobby.locked {
         return Vec::new();
@@ -194,23 +206,22 @@ pub fn expected(lobby: &Lobby) -> Vec<u16> {
     lobby
         .players
         .iter()
-        .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld)
-        .filter(|p| !left_round(p))
+        .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld && !p.left)
         .map(|p| p.id)
         .collect()
 }
 
-/// `p` closed the game, went back to the main menu or lost the connection:
-/// its world is not the round's any more.
-pub fn left_round(p: &LobbyPlayer) -> bool {
-    p.detail.starts_with(LEFT_ROUND) || p.detail == sims4friends_net::host::LOST_TEXT
+/// The connection of `p` is gone (in a locked lobby its line stays).
+pub fn is_lost(p: &LobbyPlayer) -> bool {
+    p.detail == LOST_TEXT
 }
 
-/// Where `p` stands, in the language here: one text for having left the round,
-/// whatever the reason.
+/// Where `p` stands, in the language here.
 pub fn status_text(p: &LobbyPlayer) -> String {
-    if left_round(p) {
+    if p.left && p.state != PlayerState::Syncing {
         received(LEFT_ROUND)
+    } else if is_lost(p) {
+        received(LOST_TEXT)
     } else if p.state == PlayerState::Starting && p.detail.starts_with(NO_GAME) {
         received(NO_GAME)
     } else {
@@ -221,11 +232,8 @@ pub fn status_text(p: &LobbyPlayer) -> String {
 /// The rest of `p`'s detail, in the language here: without what
 /// [`status_text`] says already.
 pub fn remarks(p: &LobbyPlayer) -> String {
-    let rest: Vec<&str> = p
-        .detail
-        .split("; ")
-        .filter(|part| ![LEFT_ROUND, NO_GAME, sims4friends_net::host::LOST_TEXT].contains(part) && !part.is_empty())
-        .collect();
+    let rest: Vec<&str> =
+        p.detail.split("; ").filter(|part| ![NO_GAME, LOST_TEXT].contains(part) && !part.is_empty()).collect();
     detail_text(&rest.join("; "))
 }
 
@@ -349,6 +357,7 @@ mod tests {
             detail: String::new(),
             packs: packs.map(codes),
             save_sha256: sha.into(),
+            left: false,
         }
     }
 
@@ -409,11 +418,6 @@ mod tests {
         let own = OwnLine { packs: OwnPacks { confirmed: Some(Vec::new()), guessed: Vec::new() }, ..Default::default() };
         assert_eq!(own.report().detail, "");
         assert_eq!(own.report().packs, Some(Vec::new()), "base game only is a known list");
-        // Back in the main menu: said first, only while the game runs there.
-        let mut own = OwnLine { mod_connected: true, left_world: true, note: "x".into(), ..own };
-        assert_eq!(own.report().detail, "Left the round; x");
-        own.in_world = true;
-        assert_eq!(own.report().detail, "x");
         // On the way to the host's new lot: playing.
         let own = OwnLine { mod_connected: true, travelling: true, ..Default::default() };
         assert_eq!(own.state(), PlayerState::InWorld);
@@ -425,9 +429,9 @@ mod tests {
         assert_eq!(failed_mods(&p), None);
         let mut own = OwnLine { note: "Save missing".into(), failed_mods: codes(&["a.ts4script"]), started: true, ..Default::default() };
         own.packs.confirmed = Some(Vec::new());
-        (own.no_game, own.game_closed) = (true, true);
+        own.no_game = true;
         p.detail = own.report().detail;
-        assert_eq!(p.detail, "Left the round; Save missing; 1 mod did not load", "nobody waits for a closed game");
+        assert_eq!(p.detail, "Game not running; Save missing; 1 mod did not load");
         assert_eq!(failed_mods(&p).as_deref(), Some("1 mod did not load"));
         own.failed_mods.push("b.ts4script".into());
         assert!(own.report().detail.ends_with("; 2 mods did not load"), "names stay here");
@@ -468,29 +472,35 @@ mod tests {
     }
 
     #[test]
+    fn only_who_was_in_the_world_can_leave_the_round() {
+        // Never got there: not up yet, or in the main menu on the way in.
+        let own = OwnLine { started: true, no_game: true, left_world: true, ..Default::default() };
+        assert!(!own.report().left && own.report().detail.starts_with(NO_GAME));
+        // Was there: closed, or back in the main menu.
+        let closed = OwnLine { started: true, was_in_world: true, no_game: true, ..Default::default() };
+        assert!(closed.report().left && !closed.report().detail.contains(NO_GAME));
+        let mut menu = OwnLine { mod_connected: true, was_in_world: true, left_world: true, ..Default::default() };
+        assert!(menu.report().left);
+        // Still so while it fetches the save for loading anew.
+        menu.syncing = true;
+        assert!(menu.report().left);
+        menu.in_world = true;
+        assert!(!menu.report().left);
+        menu.in_world = false;
+        menu.round_over();
+        assert!(!menu.report().left);
+    }
+
+    #[test]
     fn expected_is_everybody_locked_in_who_is_not_in_the_world() {
         let mut l = lobby();
         assert!(expected(&l).is_empty(), "an open lobby waits for nobody");
         l.locked = true;
-        l.players.push(LobbyPlayer { id: 4, name: "Gone".into(), detail: "Connection lost".into(), ..Default::default() });
-        assert_eq!(expected(&l), vec![1], "left the session: the others go on");
-        // Closed the game on purpose: the others go on.
-        l.players.push(LobbyPlayer {
-            id: 5,
-            name: "Off".into(),
-            state: PlayerState::Starting,
-            detail: LEFT_ROUND.into(),
-            ..Default::default()
-        });
-        assert_eq!(expected(&l), vec![1]);
-        // Back in the main menu in the middle of the round: the others go on too.
-        l.players.push(LobbyPlayer {
-            id: 7,
-            name: "Menu".into(),
-            state: PlayerState::InGame,
-            detail: LEFT_ROUND.into(),
-            ..Default::default()
-        });
+        l.players.push(LobbyPlayer { id: 4, name: "Lost".into(), detail: LOST_TEXT.into(), ..Default::default() });
+        assert_eq!(expected(&l), vec![1, 4], "lost while loading: comes back and goes on");
+        l.players[3].left = true;
+        assert_eq!(expected(&l), vec![1], "left the round: the others go on");
+        l.players.push(LobbyPlayer { id: 5, name: "Menu".into(), state: PlayerState::InGame, left: true, ..Default::default() });
         assert_eq!(expected(&l), vec![1]);
         // Not up yet at the first start: still waited for.
         l.players.push(LobbyPlayer {
@@ -544,12 +554,14 @@ mod tests {
         l.locked = true;
         l.save = None;
         l.packs = None;
-        l.players[2].detail = "Connection lost".into();
+        l.players[2].detail = LOST_TEXT.into();
         let text = render(&l, 0);
         assert_eq!(text[0], "Lobby (locked) · no save · packs not known yet");
         assert!(text[1].starts_with("  Hosti (host, you)"), "{}", text[1]);
         assert!(text.iter().all(|t| !t.contains("Save: ")), "{text:#?}");
-        assert!(text[3].ends_with("Left the round  Packs: unknown"), "{}", text[3]);
+        assert!(text[3].ends_with("Connection lost  Packs: unknown"), "{}", text[3]);
+        l.players[2].left = true;
+        assert!(render(&l, 0)[3].ends_with("Left the round  Packs: unknown"), "the connection says nothing more");
         let full = PackPlan { enabled: codes(&["EP01", "GP02", "SP03"]), complete: true };
         l.packs = Some(full);
         assert!(render(&l, 0)[1].contains("Packs: all on"));

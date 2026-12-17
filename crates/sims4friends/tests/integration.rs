@@ -884,8 +884,16 @@ fn closing_the_game_mid_round_loads_everybody_anew() {
     anna.wait_line("Save updated: Slot_5a000000.save");
     host.wait_line("The game is closed for everybody and the newest save is handed out. Type “start” to go on.");
     anna.wait_line("The host starts again in a moment.");
-    assert_eq!(std::fs::read(anna_fx.saves().join("Slot_5a000000.save")).unwrap(), newer);
+    // Between two rounds she is ready, not "Game not running", and cannot start before the host.
+    let between = host.mark();
+    host.send_line("lobby");
+    host.wait_all_from(between, &["  Anna  ", "ready"]);
+    let between = host.mark();
+    anna.send_line("again");
     std::thread::sleep(std::time::Duration::from_secs(2));
+    host.send_line("lobby");
+    host.wait_all_from(between, &["  Anna  ", "ready"]);
+    assert_eq!(std::fs::read(anna_fx.saves().join("Slot_5a000000.save")).unwrap(), newer);
     assert_eq!(host_fx.launches().len(), 1, "nothing starts by itself: {}", host.output());
     assert_eq!(anna_fx.launches().len(), 1, "{}", anna.output());
 
@@ -938,6 +946,41 @@ fn a_lost_connection_mid_round_loads_everybody_anew() {
     // Once the round is over she gets in, with the newest save.
     anna.wait_line("Save updated: Slot_5a000000.save");
     assert_eq!(std::fs::read(anna_fx.saves().join("Slot_5a000000.save")).unwrap(), newer);
+    assert_eq!(anna.stop(), 0, "{}", anna.output());
+    assert_eq!(host.stop(), 0, "{}", host.output());
+}
+
+/// A player loses the connection while still loading: its world is not out of
+/// step, so the host's game stays paused for it and nobody loads anew.
+#[test]
+fn a_connection_lost_while_loading_is_waited_for() {
+    let host_fx = Fixture::new(V_NEW);
+    write(&host_fx.saves().join("Slot_00000002.save"), &noise(60_000, 46));
+    let (mut host, port) = start_host(&host_fx, "Hosti", "code", &["--auto-lock", "1", "--auto-start", "--save", "Slot_00000002"]);
+    let mut host_mod = FakeMod::connect(&host_fx);
+    let px = Proxy::new(port);
+    let anna_fx = Fixture::new(V_NEW);
+    let mut anna = start_client(&anna_fx, "Anna", "code", px.port, &[]);
+    anna.wait_line("The host starts the game.");
+    host_mod.send_state(&in_world(&[]));
+    let anna_mod = FakeMod::connect(&anna_fx);
+    host.wait_all(&["  Anna  ", "main menu"]);
+    host_mod.wait_session(|s| s.locked && s.expected == vec![1]);
+
+    px.cut();
+    host.wait_all(&["  Anna  ", "Connection lost"]);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < end {
+        let _ = host_mod.notices(std::time::Duration::from_millis(100));
+        let s = host_mod.last_session.as_ref().unwrap();
+        assert!(s.expected == vec![1] && s.left.is_empty(), "{s:?}");
+    }
+    px.restore();
+    anna.wait_nth("Joined as player 1", 2);
+    anna_mod.send_state(&in_world(&[]));
+    host_mod.wait_session(|s| s.locked && s.expected.is_empty());
+    assert_eq!(host.count("left the round"), 0, "{}", host.output());
+    assert_eq!(anna_fx.launches().len(), 1, "{}", anna.output());
     assert_eq!(anna.stop(), 0, "{}", anna.output());
     assert_eq!(host.stop(), 0, "{}", host.output());
 }
@@ -1023,7 +1066,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
 
     // Anna's launcher dies; her line stays and the game keeps waiting for her.
     anna.kill();
-    host.wait_all(&["  Anna  ", "Left the round"]);
+    host.wait_all(&["  Anna  ", "Connection lost"]);
     host_mod.wait_session(|s| s.locked && s.expected == vec![1]);
     // She comes back while her game still runs.
     write(&fx.game_running_flag(), b"1");

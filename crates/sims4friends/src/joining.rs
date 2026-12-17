@@ -1,13 +1,11 @@
 //! `sims4friends join`: connect to a host, fix what differs, play.
 
 use crate::app::{clean_name, default_name, App, MOD_ARCHIVE};
-use crate::autoload;
 use crate::doctor_cmd;
 use crate::files::mod_path_inside;
 use crate::hosting::{forward, shutdown_bridge};
 use crate::lobby::{self, OwnLine};
-use crate::play::{self, GameWatch, PackWarnings};
-use crate::starts::Starts;
+use crate::play::{self, OwnGame};
 use crate::ui::{self, say};
 use anyhow::{anyhow, bail, Context, Result};
 use sims4friends_doctor::util::{timestamp, with_suffix};
@@ -18,7 +16,7 @@ use sims4friends_net::ipc::{Bridge, ModEvent};
 use sims4friends_net::text::clean_text;
 use sims4friends_proto::version::{self, Mismatch};
 use sims4friends_proto::{
-    auth, FileKind, FileMeta, Lobby, LobbyReport, LobbyStart, ModConfig, ModEntry, PackPlan, PeerChange, PeerInfo,
+    auth, FileKind, FileMeta, Lobby, LobbyReport, LobbyStart, ModConfig, ModEntry, PeerChange, PeerInfo,
     RejectCode, Role, SaveRef, Session, Status, StatusState, DEFAULT_PORT,
 };
 use std::cell::RefCell;
@@ -174,35 +172,22 @@ struct Joiner<'a> {
     /// Saves already imported in this run: SHA-256 -> slot.
     imported: HashMap<String, String>,
     generation: u64,
-    /// This player's lobby line.
-    own: OwnLine,
+    me: OwnGame,
     /// The host's save as it is in place here (current connection).
     save: Option<Synced>,
     /// SHA-256 of the save the player loads or was last told to load, as far as known.
     known_save: Option<String>,
-    /// The game was started (or the player told to) for the current locked lobby.
-    launched: bool,
-    /// The start signal of this round, for starting the game once more.
+    /// The host's start signal of this round.
     start: Option<LobbyStart>,
-    /// The game reached the world since it was last started: when it is gone
-    /// now, it was closed in the middle of the session.
-    was_in_world: bool,
-    /// Somebody closed the game mid-round: everybody closes it (`Lobby::reloading`).
-    reloading: bool,
-    /// The host's round runs (`Lobby::started`), as last seen.
-    round_live: bool,
+    /// It was carried out; until then save or mods may be missing.
+    launched: bool,
+    /// The lobby as seen last, also on an earlier connection.
+    lobby: Lobby,
     /// The round ended after this game had been started: the next start
     /// waits until that game is fully closed.
     restart: bool,
     /// Told that the start waits for the game of the last round.
     start_held: bool,
-    game: GameWatch,
-    /// The last start of the game on this machine.
-    starts: Starts,
-    /// The pack plan while the lobby is locked.
-    plan: Option<PackPlan>,
-    /// What the player was told about the packs of the running game.
-    told: PackWarnings,
     logs: crate::sharelog::Collector,
 }
 
@@ -295,23 +280,16 @@ pub fn run(app: &App, args: JoinArgs) -> Result<i32> {
         mods_compared: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         imported: HashMap::new(),
         generation: 0,
-        own: OwnLine::default(),
+        me: OwnGame::new(app),
         save: None,
         known_save: None,
-        launched: false,
         start: None,
-        was_in_world: false,
-        reloading: false,
-        round_live: false,
+        launched: false,
+        lobby: Lobby::default(),
         restart: false,
         start_held: false,
-        game: GameWatch::default(),
-        starts: Starts::load(app.sandbox()),
-        plan: None,
-        told: PackWarnings::default(),
         logs: crate::sharelog::Collector::new(&app.install),
     };
-    joiner.own.packs = play::own_packs(app);
     let mut bridge = Some(bridge);
     let mut failures = 0u32;
     let exit = loop {
@@ -574,9 +552,13 @@ impl Joiner<'_> {
         let generation = self.generation;
         forward(net_rx, tx.clone(), move |e| Ev::Net(generation, e));
 
-        self.own.started = false;
-        self.own.note.clear();
-        self.own.save_sha256.clear();
+        if !self.launched {
+            // The host repeats it if it still holds.
+            self.start = None;
+            self.me.line.started = false;
+        }
+        self.me.line.note.clear();
+        self.me.line.save_sha256.clear();
         self.save = None;
         let mut sync = SaveSync { latest: session.welcome.save.as_ref().map(welcome_save), ..SaveSync::default() };
         if sync.latest.is_none() {
@@ -604,9 +586,7 @@ impl Joiner<'_> {
             // the game may have been closed during an outage.
             let mut backlog: VecDeque<Ev> = rx.try_iter().collect();
             let mut reported: Option<LobbyReport> = None;
-            let mut last_lobby: Option<Lobby> = None;
-            // The host's start, held back until save and mods are in place.
-            let mut pending_start: Option<LobbyStart> = None;
+            let mut lobby_seen = false;
             let mut last_game_check: Option<Instant> = None;
             // Game traffic changes nothing that has to be looked at again, but
             // a steady stream of it must not keep the timers below waiting.
@@ -622,27 +602,21 @@ impl Joiner<'_> {
                     last_look = Instant::now();
                     if last_game_check.is_none_or(|t| t.elapsed() >= play::game_check_interval(app)) {
                         last_game_check = Some(Instant::now());
-                        let running = self.own.mod_connected || app.system.game_running();
-                        self.starts.observe(running);
-                        self.game.look(app, running);
-                        self.own.no_game = self.game.missing();
-                        self.own.game_closed = self.own.no_game && self.was_in_world;
+                        self.me.look(app);
                     }
                     if let ui::Line::Text(line) = ui::next_line(Duration::ZERO) {
                         // English or German, whatever the language is.
                         if line.eq_ignore_ascii_case("again") || line.eq_ignore_ascii_case("nochmal") {
-                            if self.reloading || self.own.game_closed {
+                            if self.lobby.reloading || self.me.line.left() {
                                 say(t!(
                                     "In the middle of the round a restart loads the old state. As soon as everybody has closed \
                                      the game, the newest save is handed out; then the host starts again."
                                 ));
-                            } else if self.own.no_game && pending_start.is_none() {
-                                self.starts.new_round();
+                            } else if self.start.is_none() {
+                                say(t!("Waiting in the lobby until the host starts the game. (Quit with Ctrl+C)"));
+                            } else if self.me.line.no_game && self.launched {
+                                self.me.starts.new_round();
                                 self.launched = false;
-                                self.own.no_game = false;
-                                self.own.game_closed = false;
-                                self.own.left_world = false;
-                                pending_start = self.start.clone();
                             } else {
                                 say(t!("The game is running already or being started."));
                             }
@@ -665,22 +639,19 @@ impl Joiner<'_> {
                         compare = self.spawn_compare(&session, generation, tx);
                         mods_busy &= compare.is_some();
                     }
-                    self.own.syncing = save_busy || mods_busy;
-                    if !self.own.syncing {
-                        if let Some(start) = pending_start.take() {
-                            if self.restart && (self.own.mod_connected || self.app.system.game_running()) {
-                                if !std::mem::replace(&mut self.start_held, true) {
-                                    say(t!("The game of the last round is not quite closed yet; the start waits for it."));
-                                }
-                                pending_start = Some(start);
-                            } else {
+                    self.me.line.syncing = save_busy || mods_busy;
+                    if !self.me.line.syncing {
+                        if let Some(start) = self.start.clone().filter(|_| !self.launched) {
+                            if !self.restart || !(self.me.line.mod_connected || app.system.game_running()) {
                                 self.restart = false;
                                 self.start_held = false;
                                 self.launch(&start);
+                            } else if !std::mem::replace(&mut self.start_held, true) {
+                                say(t!("The game of the last round is not quite closed yet; the start waits for it."));
                             }
                         }
                     }
-                    send_report(&session, &self.own, &mut reported);
+                    send_report(&session, &self.me.line, &mut reported);
                     for text in self.logs.poll() {
                         session.log(text);
                     }
@@ -726,7 +697,7 @@ impl Joiner<'_> {
                         bridge_ref.notice(&text);
                     }
                     Ev::Net(_, ClientEvent::Lobby(l)) => {
-                        if last_lobby.as_ref() == Some(&l) {
+                        if std::mem::replace(&mut lobby_seen, true) && self.lobby == l {
                             // Sent only on purpose: the host typed "save".
                             sync.offered_again();
                             continue;
@@ -735,53 +706,36 @@ impl Joiner<'_> {
                             ui::console_only(line);
                         }
                         ui::emit(ui::Event::Lobby { lobby: l.clone(), me: my_id });
-                        if !l.locked {
-                            // A new round: the next start is a new one, and one
-                            // that was held back is off.
-                            self.launched = false;
-                            self.own.started = false;
-                            self.starts.new_round();
-                            if self.start.take().is_some() {
-                                self.game.begin(false);
-                                self.own.no_game = false;
-                                self.own.game_closed = false;
-                                self.own.left_world = false;
+                        if (self.lobby.started && !l.started) || !l.locked {
+                            // The host's next start is a new one, and one that was held back is off.
+                            if l.locked && self.launched {
+                                self.restart = true;
+                                say(t!("The game is closed for everybody and the newest save is here. The host starts again in a moment."));
                             }
-                            pending_start = None;
-                        }
-                        self.reloading = l.reloading;
-                        if std::mem::replace(&mut self.round_live, l.locked && l.started) && !self.round_live && self.launched {
-                            // The host's round is over: its next start is a new one.
                             self.launched = false;
-                            self.restart = true;
-                            self.was_in_world = false;
-                            self.starts.new_round();
-                            self.own.no_game = false;
-                            self.own.game_closed = false;
-                            self.own.left_world = false;
-                            pending_start = None;
-                            say(t!("The game is closed for everybody and the newest save is here. The host starts again in a moment."));
+                            self.start = None;
+                            self.me.round_over();
                         }
-                        self.plan = l.packs.clone().filter(|_| l.locked);
                         if l.save.is_some() {
                             sync.latest = l.save.clone();
                         }
-                        last_lobby = Some(l);
+                        self.lobby = l;
                     }
                     Ev::Net(_, ClientEvent::Start(start)) => {
                         say(t!("The host starts the game."));
-                        ui::emit(ui::Event::Started);
-                        self.own.started = true;
+                        self.me.line.started = true;
                         if start.save.is_some() {
                             sync.latest = start.save.clone();
                         }
-                        if sync.running || sync.wanted(self.save.as_ref().map(|s| s.sha256.as_str())).is_some() {
+                        if self.launched {
+                            say(t!("The game was started for this round already – Sims4Friends does not start it again."));
+                        } else if sync.running || sync.wanted(self.save.as_ref().map(|s| s.sha256.as_str())).is_some() {
                             say(t!("  First the host's newest save is fetched, then it begins."));
                         } else if mods_busy {
                             say(t!("  First the host's mods are copied, then it begins."));
                         }
                         // Carried out above as soon as nothing is missing.
-                        pending_start = Some(start);
+                        self.start = Some(start);
                     }
                     Ev::Net(_, ClientEvent::Closed(reason)) => break Some(reason),
                     Ev::Saved(_, result) => {
@@ -801,45 +755,19 @@ impl Joiner<'_> {
                             Err(e) => {
                                 say(t!("! The host's save could not be taken over: {error}", error = &e));
                                 say(t!("  Sims4Friends will not try again. The host can offer it again with “save”."));
-                                self.own.note = if self.save.is_some() { SAVE_OUTDATED } else { SAVE_MISSING }.into();
+                                self.me.line.note = if self.save.is_some() { SAVE_OUTDATED } else { SAVE_MISSING }.into();
                             }
                         }
                     }
                     Ev::Mods(_, busy) => mods_busy = busy,
                     Ev::Mod(ModEvent::Connected(hello)) => {
-                        say(t!("The mod in the game is connected (version {version}).", version = &hello.mod_version));
-                        self.own.mod_connected = true;
-                        self.starts.observe(true);
-                        autoload::connected(bridge_ref);
+                        self.me.mod_connected(bridge_ref, &hello);
                         self.tell_to_load(bridge_ref);
                     }
                     Ev::Mod(ModEvent::State(state)) => {
-                        log::debug!("mod state: in world {}, slot {:?}, packs {:?}", state.in_world, state.slot_name, state.packs);
-                        self.own.in_world = state.in_world;
-                        self.was_in_world |= state.in_world;
-                        self.own.left_world = state.left_world && self.was_in_world;
-                        self.own.travelling = state.travelling;
-                        autoload::reported(&state);
-                        play::failed_mods(&mut self.own.failed_mods, state.failed_mods);
-                        if let Some(reported) = state.packs {
-                            let lost = play::packs_reported(app, &mut self.own.packs, &mut self.starts, &reported, &mut self.told);
-                            if let Some(text) = lost {
-                                bridge_ref.notice(&text);
-                            }
-                            if let Some(text) =
-                                play::warn_about_packs(app, self.plan.as_ref(), &reported, &mut self.told)
-                            {
-                                bridge_ref.notice(&text);
-                            }
-                        }
+                        self.me.mod_state(app, bridge_ref, state, self.lobby.packs.as_ref().filter(|_| self.lobby.locked));
                     }
-                    Ev::Mod(ModEvent::Disconnected) => {
-                        say(t!("The mod in the game is not connected any more (game closed?)."));
-                        self.own.mod_connected = false;
-                        self.own.in_world = false;
-                        self.own.travelling = false;
-                        self.told = PackWarnings::default();
-                    }
+                    Ev::Mod(ModEvent::Disconnected) => self.me.mod_gone(),
                     Ev::Mod(ModEvent::Game(msg)) => {
                         session.send_game(msg);
                         look = false;
@@ -1062,16 +990,16 @@ impl Joiner<'_> {
         // The slot holds this save now and no other.
         self.imported.retain(|_, slot| *slot != synced.slot);
         self.imported.insert(synced.sha256.clone(), synced.slot.clone());
-        self.own.save_sha256 = synced.sha256.clone();
-        self.own.note.clear();
+        self.me.line.save_sha256 = synced.sha256.clone();
+        self.me.line.note.clear();
         self.save = Some(synced);
     }
 
     /// Tells a player whose game is connected which save to load now, unless
     /// they have been told already or had it all along.
     fn tell_to_load(&mut self, bridge: &Bridge) {
-        let Some(save) = self.save.as_ref().filter(|_| self.own.mod_connected) else { return };
-        if self.reloading || (self.was_in_world && self.round_live) {
+        let Some(save) = self.save.as_ref().filter(|_| self.me.line.mod_connected) else { return };
+        if self.lobby.reloading || (self.me.line.was_in_world && self.lobby.started) {
             // In the host's running round his state comes live; a newer save
             // is loaded when everybody loads anew.
             return;
@@ -1100,17 +1028,9 @@ impl Joiner<'_> {
 
     /// The host started the locked lobby: start the game here (once per round).
     fn launch(&mut self, start: &LobbyStart) {
-        if self.launched {
-            say(t!("The game was started for this round already – Sims4Friends does not start it again."));
-            return;
-        }
         self.launched = true;
-        self.start = Some(start.clone());
-        self.was_in_world = false;
         let save = self.save.as_ref().map(|s| play::local_save(self.app, &s.slot));
-        let by_us =
-            play::start_game(self.app, start.packs.as_ref(), &self.own.packs, &mut self.starts, save.as_ref(), self.args.no_launch);
-        self.game.begin(by_us);
+        self.me.start(self.app, start.packs.as_ref(), save.as_ref(), self.args.no_launch);
         // That named the slot to load.
         self.known_save = self.save.as_ref().map(|s| s.sha256.clone());
     }

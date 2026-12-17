@@ -86,8 +86,6 @@ pub struct Session {
     pub role: Role,
     pub lobby: Option<Lobby>,
     pub me: u16,
-    /// The host's game start was given for this locked lobby.
-    pub started: bool,
     /// Slot of the shared save as it is called here.
     pub load: Option<String>,
     /// The game was started with options Steam may ask about.
@@ -98,8 +96,6 @@ pub struct Session {
     pub no_game: bool,
     /// Host: what loading anew waits for; empty when it is not under way.
     pub reload: String,
-    /// The host's round ran when the lobby was seen last (`Lobby::started`).
-    pub round_live: bool,
     pub addresses: Vec<(String, String)>,
     /// Players waiting to be let in: number, name, address.
     pub knocks: Vec<(u64, String, String)>,
@@ -120,13 +116,11 @@ impl Session {
             role,
             lobby: None,
             me: 0,
-            started: false,
             load: None,
             steam_asks: false,
             resume: false,
             no_game: false,
             reload: String::new(),
-            round_live: false,
             addresses: Vec::new(),
             knocks: Vec::new(),
             progress: None,
@@ -140,6 +134,11 @@ impl Session {
 
     pub fn locked(&self) -> bool {
         self.lobby.as_ref().is_some_and(|l| l.locked)
+    }
+
+    /// The host's round runs.
+    pub fn started(&self) -> bool {
+        self.lobby.as_ref().is_some_and(|l| l.started)
     }
 
     pub fn mine(&self) -> Option<&LobbyPlayer> {
@@ -173,7 +172,7 @@ impl Session {
 
     /// Players the host's game waits for while the host is in the world.
     pub fn waiting_for(&self) -> Vec<String> {
-        let Some(l) = self.lobby.as_ref().filter(|_| self.started) else { return Vec::new() };
+        let Some(l) = self.lobby.as_ref().filter(|l| l.started) else { return Vec::new() };
         if l.players.iter().any(|p| p.id == HOST_PEER && p.state != PlayerState::InWorld) {
             return Vec::new();
         }
@@ -413,14 +412,6 @@ impl Gui {
                 let Some(s) = &mut self.session else { return };
                 match event {
                     Event::Lobby { lobby, me } => {
-                        if !lobby.locked {
-                            s.started = false;
-                        }
-                        if !lobby.started && std::mem::replace(&mut s.round_live, lobby.locked && lobby.started) {
-                            s.started = false; // the round is over, the host starts it again
-                            s.no_game = false;
-                        }
-                        s.round_live = lobby.locked && lobby.started;
                         s.me = me;
                         if lobby.players.iter().any(|p| p.id == me && p.state != PlayerState::Syncing) {
                             s.progress = None;
@@ -435,11 +426,6 @@ impl Gui {
                     Event::KnockOver(id) => s.knocks.retain(|k| k.0 != id),
                     Event::NoGame(missing) => s.no_game = missing,
                     Event::Reload(text) => s.reload = text,
-                    Event::Started => s.started = true,
-                    Event::RoundOver => {
-                        s.started = false;
-                        s.no_game = false;
-                    }
                     Event::Load { save, steam_asks, resume } => {
                         s.load = save;
                         s.steam_asks = steam_asks;
@@ -588,7 +574,7 @@ impl Gui {
     fn leaving_hurts(&self) -> bool {
         let others = |s: &Session| {
             let l = s.lobby.as_ref()?;
-            Some(l.players.iter().any(|p| p.id != s.me && p.detail != sims4friends_net::host::LOST_TEXT))
+            Some(l.players.iter().any(|p| p.id != s.me && !lobby::is_lost(p)))
         };
         self.session.as_ref().is_some_and(|s| !s.leaving && others(s).unwrap_or(false))
     }

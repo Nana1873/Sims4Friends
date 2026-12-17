@@ -64,14 +64,15 @@ In this order. After a test also change the table above.
    - Windows of the host (Esc menu, "Change outfit", career questions) no longer stop the world while players are ready; the
      pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
    - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
-     waited for (lobby: “Left the round” instead of “Game not running”). Nobody waits for a player who left the session or
-     lost the connection either; its open windows go to the host player at once. Checked in the launcher test and
-     simulated in the game (`tools/gametest/quit_test.sh`, Dec 17). Back to the main menu in the middle of the round
-     counts the same (the mod tells a travel apart): checked in the game for the host (`tools/gametest/menu_test.sh`,
-     Dec 17), for a player in the launcher test only.
-   - A lost connection in the middle of the round counts like a closed game: everybody loads anew together (below). The
-     player is refused until the round is over (its launcher keeps trying), then comes back with the newest save.
-     Checked in the launcher test only.
+     waited for (lobby: “Left the round” instead of “Game not running”). Its open windows go to the host player at once.
+     Checked in the launcher test and simulated in the game (`tools/gametest/quit_test.sh`, Dec 17). Back to the main menu
+     in the middle of the round counts the same (the mod tells a travel apart): checked in the game for the host
+     (`tools/gametest/menu_test.sh`, Dec 17), for a player in the launcher test only.
+   - Left the round has only who was in its world (`LobbyPlayer.left`). A connection lost there counts like a closed game:
+     everybody loads anew together (below). The player is refused until the round is over (its launcher keeps trying), then
+     comes back with the newest save. A connection lost while still loading, or a launcher closed then, is waited for: the
+     player comes back and loads on. If it does not, the host goes on with `sims4friends.go`. Checked in the launcher test
+     only.
    - Loading anew together instead of joining again, without a button: If somebody quits their game in the middle of the
      round (closed, back in the main menu or connection lost; lobby: “Left the round”, one state for all three), everybody gets the hint, the host saves
      and quits, the others quit without saving. As soon as the game is closed for everybody, the save is read in and handed
@@ -136,18 +137,12 @@ In this order. After a test also change the table above.
 
 In this order, each with a test that fails first where a bug is named.
 
-1. **One state for the round.** Who takes part, has left or is waited for is kept in several places of the launcher and the
-   mod; the first two bugs below come from that.
-2. **One way to patch the game.** `gamehooks.py` has six; only `_hook_drop` needs one of its own. It would also prepare
+1. **One way to patch the game.** `gamehooks.py` has six; only `_hook_drop` needs one of its own. It would also prepare
    loading a changed mod into the running game.
-3. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
-   third bug below comes from that. Needs a travel test in the game.
+2. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
+   first bug below comes from that. Needs a travel test in the game.
 
 Bugs found, not fixed yet:
-- A connection lost while a player is still loading makes everybody load anew, although the player is let back in
-  (`lobby::left_round` counts it always, the net layer only in the world). Reproduced (test not kept).
-- After the round has ended a player's line says “Game not running” instead of ready, and `again` in its console starts the
-  game before the host's (`joining.rs` does not reset that the game was started). Reproduced (test not kept).
 - If a travelling player's loading screen is still up 15 s after the host's world was in (`ClientCtl._release_held`), the
   player's own simulation runs on afterwards. Read in the code only.
 - Players who join through the console send no launcher log to the host (only `Window::write_log` collects it).

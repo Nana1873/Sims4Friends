@@ -3,9 +3,10 @@
 //! tell the player what to do).
 
 use crate::app::App;
+use crate::autoload;
 use crate::config;
 use crate::gui;
-use crate::lobby::OwnPacks;
+use crate::lobby::{OwnLine, OwnPacks};
 use crate::packnames;
 use crate::starts::Starts;
 use crate::ui::{self, say};
@@ -13,7 +14,8 @@ use anyhow::Context;
 use sims4friends_doctor::launch::{self, LaunchPlan};
 use sims4friends_doctor::{packs, savename, saves, Platform, System};
 use sims4friends_lang::t;
-use sims4friends_proto::PackPlan;
+use sims4friends_net::ipc::Bridge;
+use sims4friends_proto::{ModHello, ModState, PackPlan};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -233,9 +235,93 @@ pub fn back_up_all(app: &App) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// This player and the game here, the same for the host and everybody else.
+pub struct OwnGame {
+    /// The player's lobby line, with what counts of the round here.
+    pub line: OwnLine,
+    /// The last start of the game on this machine.
+    pub starts: Starts,
+    watch: GameWatch,
+    /// What the player was told about the packs of the running game.
+    told: PackWarnings,
+}
+
+impl OwnGame {
+    pub fn new(app: &App) -> OwnGame {
+        OwnGame {
+            line: OwnLine { packs: own_packs(app), ..Default::default() },
+            starts: Starts::load(app.sandbox()),
+            watch: GameWatch::default(),
+            told: PackWarnings::default(),
+        }
+    }
+
+    /// To be called regularly; returns whether the game runs.
+    pub fn look(&mut self, app: &App) -> bool {
+        let running = self.line.mod_connected || app.system.game_running();
+        self.starts.observe(running);
+        self.watch.look(app, running);
+        self.line.no_game = self.watch.missing;
+        self.note_world();
+        running
+    }
+
+    fn note_world(&mut self) {
+        self.line.was_in_world |= self.line.started && self.line.in_world;
+    }
+
+    pub fn mod_connected(&mut self, bridge: &Bridge, hello: &ModHello) {
+        say(t!("The mod in the game is connected (version {version}).", version = &hello.mod_version));
+        self.line.mod_connected = true;
+        self.starts.observe(true);
+        autoload::connected(bridge);
+    }
+
+    /// `plan`: the packs of the locked lobby.
+    pub fn mod_state(&mut self, app: &App, bridge: &Bridge, state: ModState, plan: Option<&PackPlan>) {
+        log::debug!("mod state: in world {}, slot {:?}, packs {:?}", state.in_world, state.slot_name, state.packs);
+        self.line.in_world = state.in_world;
+        self.line.left_world = state.left_world;
+        self.line.travelling = state.travelling;
+        self.note_world();
+        autoload::reported(&state);
+        failed_mods(&mut self.line.failed_mods, state.failed_mods);
+        if let Some(reported) = state.packs {
+            if let Some(text) = packs_reported(app, &mut self.line.packs, &mut self.starts, &reported, &mut self.told) {
+                bridge.notice(&text);
+            }
+            if let Some(text) = warn_about_packs(app, plan, &reported, &mut self.told) {
+                bridge.notice(&text);
+            }
+        }
+    }
+
+    pub fn mod_gone(&mut self) {
+        say(t!("The mod in the game is not connected any more (game closed?)."));
+        self.line.mod_connected = false;
+        self.line.in_world = false;
+        self.line.travelling = false;
+        self.told = PackWarnings::default();
+    }
+
+    /// Starts the game for the locked lobby, see [`start_game`].
+    pub fn start(&mut self, app: &App, plan: Option<&PackPlan>, save: Option<&LocalSave>, no_launch: bool) {
+        let by_us = start_game(app, plan, &self.line.packs, &mut self.starts, save, no_launch);
+        self.watch.begin(by_us);
+        self.line.no_game = false;
+    }
+
+    /// The round is over: the next start of the game is a new one.
+    pub fn round_over(&mut self) {
+        self.line.round_over();
+        self.starts.new_round();
+        self.watch.begin(false);
+    }
+}
+
 /// Watches whether the game that Sims4Friends started runs, and goes on running.
 #[derive(Debug, Default)]
-pub struct GameWatch {
+struct GameWatch {
     /// When it was started, or last seen running since.
     last: Option<Instant>,
     seen: bool,
@@ -244,18 +330,13 @@ pub struct GameWatch {
 
 impl GameWatch {
     /// The game was started, or ran already. `false`: the player starts it by hand.
-    pub fn begin(&mut self, by_us: bool) {
+    fn begin(&mut self, by_us: bool) {
         *self = GameWatch { last: by_us.then(Instant::now), ..GameWatch::default() };
         ui::emit(ui::Event::NoGame(false));
     }
 
-    pub fn missing(&self) -> bool {
-        self.missing
-    }
-
-
     /// To be called regularly; tells the player when the game does not come up or went away.
-    pub fn look(&mut self, app: &App, running: bool) {
+    fn look(&mut self, app: &App, running: bool) {
         // Steam may ask back or update first; the game may restart itself right away.
         let (coming_up, gone) = if app.sandbox() { (3, 1) } else { (90, 20) };
         if self.step(running, Duration::from_secs(if self.seen { gone } else { coming_up })) {
@@ -292,7 +373,7 @@ impl GameWatch {
 /// starts the game through Steam (unless `no_launch`) or tells the player
 /// exactly what to do. The packs switched off are remembered in `starts`.
 /// Returns whether Sims4Friends can start it here (or it runs already).
-pub fn start_game(
+fn start_game(
     app: &App,
     plan: Option<&PackPlan>,
     own: &OwnPacks,
@@ -416,7 +497,7 @@ pub fn local_save(app: &App, slot: &str) -> LocalSave {
 }
 
 /// The game reported which script mods it could not load: told once per change.
-pub fn failed_mods(own: &mut Vec<String>, reported: Vec<String>) {
+fn failed_mods(own: &mut Vec<String>, reported: Vec<String>) {
     if *own == reported {
         return;
     }

@@ -1453,7 +1453,7 @@ fn codes(list: &[&str]) -> Vec<String> {
 }
 
 fn report(state: PlayerState, detail: &str, packs: Option<&[&str]>, save_sha256: &str) -> LobbyReport {
-    LobbyReport { state, detail: detail.into(), packs: packs.map(codes), save_sha256: save_sha256.into() }
+    LobbyReport { state, detail: detail.into(), packs: packs.map(codes), save_sha256: save_sha256.into(), left: false }
 }
 
 fn plan(enabled: &[&str], complete: bool) -> Option<PackPlan> {
@@ -1608,6 +1608,19 @@ fn lobby_follows_joins_reports_and_leaves() {
     assert_eq!(l.packs, plan(&["EP01"], true));
     assert_eq!(client_lobby_where(&r1, |x| x == &l), l);
     w.host.shutdown();
+}
+
+/// The players report again only after they saw that the round is over.
+#[test]
+fn nobody_has_left_a_round_that_is_over() {
+    let w = start_host();
+    let (anna, _ra) = join(w.addr, "Anna");
+    w.host.lock();
+    w.host.start_game().unwrap();
+    anna.report(LobbyReport { left: true, ..report(PlayerState::Starting, "", None, "") });
+    host_lobby_where(&w.events, |l| line(l, 1).left);
+    w.host.end_round();
+    assert!(!line(&w.host.lobby(), 1).left);
 }
 
 #[test]

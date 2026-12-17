@@ -1,17 +1,14 @@
 //! `sims4friends host`: run a session for up to eight friends.
 
 use crate::app::{clean_name, default_name, room_code_warning, App};
-use crate::autoload;
 use crate::doctor_cmd;
 use crate::files::HostFiles;
 use crate::lobby::{self, OwnLine};
-use crate::play::{self, GameWatch, LocalSave, PackWarnings};
-use crate::starts::Starts;
+use crate::play::{self, LocalSave, OwnGame};
 use crate::ui::{self, say};
 use anyhow::{anyhow, bail, Context, Result};
 use sims4friends_doctor::savename;
 use sims4friends_doctor::saves::{self, SaveInfo, SaveWatch};
-use sims4friends_doctor::System;
 use sims4friends_lang::{received, t, wire};
 use sims4friends_net::addr::{self, Iface, IfaceKind};
 use sims4friends_net::discovery::{self, Announce};
@@ -142,24 +139,12 @@ fn command_help() -> [String; 10] {
 
 /// The host's own part of the lobby.
 struct HostLobby {
-    own: OwnLine,
-    /// `start` was given since the lobby was locked.
-    started: bool,
+    me: OwnGame,
     /// `--auto-lock` is done: it fires once per run, and not at all after
     /// the host locked by hand.
     auto_locked: bool,
-    /// The last start of the game on this machine.
-    starts: Starts,
-    game: GameWatch,
-    /// What the player was told about the packs of the running game.
-    told: PackWarnings,
     /// Everybody loads anew after somebody closed the game mid-round.
     reload: Option<Reload>,
-    /// Somebody reached the world in this round: from then on a closed game
-    /// is a quit in the middle of the round, not a game still coming up.
-    in_world_seen: bool,
-    /// The host's own game reached the world in this round.
-    own_was_in_world: bool,
     /// `--auto-start` starts the first round only.
     auto_started: bool,
     /// While loading anew: whose game still runs, as last told.
@@ -190,44 +175,29 @@ impl Reload {
     }
 }
 
-/// Who closed the game, went back to the main menu or lost the connection in the middle of the round, in
-/// English for the others; `None` while nobody did or nobody reached the world yet.
-fn left_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: bool) -> Option<String> {
-    if !hl.started || !hl.in_world_seen {
-        return None;
-    }
+/// Who left the round, in English for the others; `None` while nobody did.
+fn who_left(me: &OwnLine, lobby: &sims4friends_proto::Lobby, running: bool) -> Option<String> {
     let mut who: Vec<String> = Vec::new();
-    if hl.own_was_in_world && (!running || hl.own.left_world) {
+    // The host's own game is not given time to come back.
+    if me.left() || (me.was_in_world && !running) {
         who.push(wire!("The host"));
     }
-    // A lost connection counts as well: whoever comes back has a world that
-    // differs, so nobody gets back into the running round (user, 17.12.).
-    who.extend(
-        lobby
-            .players
-            .iter()
-            .filter(|p| p.id != HOST_PEER && lobby::left_round(p))
-            .map(|p| p.name.clone()),
-    );
+    who.extend(lobby.players.iter().filter(|p| p.id != HOST_PEER && p.left).map(|p| p.name.clone()));
     (!who.is_empty()).then(|| who.join(", "))
 }
 
-/// The round is over: everybody closed the game and has the newest save. The
-/// lobby stays locked; the host starts it again.
-fn end_round(host: &Host, hl: &mut HostLobby) {
+/// Nothing of the round counts here any more.
+fn round_over(host: &Host, hl: &mut HostLobby) {
     set_reload(hl, host, None);
+    hl.me.round_over();
+    host.set_host_report(hl.me.line.report());
+}
+
+/// Everybody closed the game and has the newest save. The lobby stays locked;
+/// the host starts it again.
+fn end_round(host: &Host, hl: &mut HostLobby) {
     host.end_round();
-    hl.started = false;
-    hl.own.started = false;
-    hl.starts.new_round();
-    hl.game.begin(false);
-    hl.own.no_game = false;
-    hl.own.game_closed = false;
-    hl.own.left_world = false;
-    hl.in_world_seen = false;
-    hl.own_was_in_world = false;
-    host.set_host_report(hl.own.report());
-    ui::emit(ui::Event::RoundOver);
+    round_over(host, hl);
     say(t!("The game is closed for everybody and the newest save is handed out. Type “start” to go on."));
 }
 
@@ -253,7 +223,7 @@ fn save_missing(lobby: &sims4friends_proto::Lobby) -> Vec<String> {
     lobby
         .players
         .iter()
-        .filter(|p| p.id != HOST_PEER && p.detail != sims4friends_net::host::LOST_TEXT)
+        .filter(|p| p.id != HOST_PEER && !lobby::is_lost(p))
         .filter(|p| !lobby::is_ready(p, lobby.save.as_ref()))
         .map(|p| p.name.clone())
         .collect()
@@ -300,7 +270,7 @@ fn lock_lobby(host: &Host, auto: Option<u8>) -> bool {
 }
 
 fn start_round(app: &App, host: &Host, hl: &mut HostLobby, offer: &SaveOffer, no_launch: bool) {
-    if hl.started {
+    if hl.me.line.started {
         say(t!("The game was started already. (For a new start: “unlock”, “lock”, then “start”.)"));
         return;
     }
@@ -311,18 +281,15 @@ fn start_round(app: &App, host: &Host, hl: &mut HostLobby, offer: &SaveOffer, no
             return;
         }
     };
-    hl.started = true;
-    hl.own.started = true;
-    ui::emit(ui::Event::Started);
-    host.set_host_report(hl.own.report());
+    hl.me.line.started = true;
+    host.set_host_report(hl.me.line.report());
     say(t!("Start! All players get the start signal now."));
     start_here(app, start.packs.as_ref(), hl, offer, no_launch);
 }
 
 fn start_here(app: &App, plan: Option<&sims4friends_proto::PackPlan>, hl: &mut HostLobby, offer: &SaveOffer, no_launch: bool) {
     let save = offer.info.as_ref().map(|i| LocalSave { path: i.path.clone(), slot: i.slot.clone() });
-    let by_us = play::start_game(app, plan, &hl.own.packs, &mut hl.starts, save.as_ref(), no_launch);
-    hl.game.begin(by_us);
+    hl.me.start(app, plan, save.as_ref(), no_launch);
 }
 
 /// Copies and hashes the offered save on a worker thread; `false` without a
@@ -722,7 +689,7 @@ fn session_for_mod(host: &Host, save_slot: &str) -> Session {
         locked: lobby.locked,
         expected: lobby::expected(&lobby),
         resume: false,
-        left: lobby.players.iter().filter(|p| p.id != HOST_PEER && lobby::left_round(p)).map(|p| p.id).collect(),
+        left: lobby.players.iter().filter(|p| p.id != HOST_PEER && p.left).map(|p| p.id).collect(),
     }
 }
 
@@ -802,24 +769,15 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
 
     let mut player_logs = crate::sharelog::Keeper::default();
     let mut hl = HostLobby {
-        own: OwnLine {
-            packs: play::own_packs(app),
-            save_sha256: save_meta.as_ref().map(|m| m.sha256.clone()).unwrap_or_default(),
-            ..Default::default()
-        },
-        started: false,
+        me: OwnGame::new(app),
         auto_locked: false,
-        starts: Starts::load(app.sandbox()),
-        game: GameWatch::default(),
-        told: PackWarnings::default(),
         reload: None,
-        in_world_seen: false,
-        own_was_in_world: false,
         auto_started: false,
         still_running: Vec::new(),
     };
     // A new session is a new round, whatever an earlier one started.
-    hl.starts.new_round();
+    hl.me.starts.new_round();
+    hl.me.line.save_sha256 = save_meta.as_ref().map(|m| m.sha256.clone()).unwrap_or_default();
     let first_lobby_save = save_meta.as_ref().map(|m| lobby_save(m, &save_slot, &save_name));
     if let Some(offered) = first_lobby_save.clone() {
         offer.watch_from(offered);
@@ -834,7 +792,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
         save: save_meta,
     })?;
     let addrs = host.local_addrs();
-    host.set_host_report(hl.own.report());
+    host.set_host_report(hl.me.line.report());
     host.set_lobby_save(first_lobby_save);
     bridge.set_session(session_for_mod(&host, &save_slot));
 
@@ -1029,45 +987,23 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                             hl.auto_locked = lock_lobby(&host, Some(n));
                         }
                     }
-                    if args.auto_start && !hl.auto_started && host.is_locked() && !hl.started {
+                    if args.auto_start && !hl.auto_started && host.is_locked() && !hl.me.line.started {
                         hl.auto_started = true;
                         start_round(app, &host, &mut hl, &offer, args.no_launch);
                     }
                 }
                 Some(Ev::Mod(ModEvent::Connected(hello))) => {
-                    say(t!("The mod in the game is connected (version {version}).", version = &hello.mod_version));
-                    hl.own.mod_connected = true;
-                    hl.starts.observe(true);
-                    autoload::connected(&bridge);
-                    host.set_host_report(hl.own.report());
+                    hl.me.mod_connected(&bridge, &hello);
+                    host.set_host_report(hl.me.line.report());
                 }
                 Some(Ev::Mod(ModEvent::State(state))) => {
-                    log::debug!("mod state: in world {}, slot {:?}, packs {:?}", state.in_world, state.slot_name, state.packs);
-                    hl.own.in_world = state.in_world;
-                    hl.own_was_in_world |= state.in_world && hl.started;
-                    hl.own.left_world = state.left_world && hl.own_was_in_world;
-                    hl.own.travelling = state.travelling;
-                    autoload::reported(&state);
-                    play::failed_mods(&mut hl.own.failed_mods, state.failed_mods);
-                    if let Some(reported) = state.packs {
-                        if let Some(text) = play::packs_reported(app, &mut hl.own.packs, &mut hl.starts, &reported, &mut hl.told) {
-                            bridge.notice(&text);
-                        }
-                        let l = host.lobby();
-                        let plan = l.packs.as_ref().filter(|_| l.locked);
-                        if let Some(text) = play::warn_about_packs(app, plan, &reported, &mut hl.told) {
-                            bridge.notice(&text);
-                        }
-                    }
-                    host.set_host_report(hl.own.report());
+                    let l = host.lobby();
+                    hl.me.mod_state(app, &bridge, state, l.packs.as_ref().filter(|_| l.locked));
+                    host.set_host_report(hl.me.line.report());
                 }
                 Some(Ev::Mod(ModEvent::Disconnected)) => {
-                    say(t!("The mod in the game is not connected any more (game closed?)."));
-                    hl.own.mod_connected = false;
-                    hl.own.in_world = false;
-                    hl.own.travelling = false;
-                    hl.told = PackWarnings::default();
-                    host.set_host_report(hl.own.report());
+                    hl.me.mod_gone();
+                    host.set_host_report(hl.me.line.report());
                 }
                 Some(Ev::Line(line)) => {
                     let reply = if question.is_some() { parse_reply(&line) } else { Reply::Command };
@@ -1087,34 +1023,21 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                                 if host.is_locked() {
                                     host.unlock();
                                     hl.auto_locked = true;
-                                    hl.started = false;
-                                    hl.own.started = false;
-                                    hl.starts.new_round();
-                                    hl.game.begin(false);
-                                    hl.own.no_game = false;
-                                    hl.own.game_closed = false;
-                                    hl.own.left_world = false;
-                                    hl.in_world_seen = false;
-                                    hl.own_was_in_world = false;
-                                    set_reload(&mut hl, &host, None);
-                                    host.set_host_report(hl.own.report());
+                                    round_over(&host, &mut hl);
                                     say(t!("The lobby is open again: new players can join, the packs are matched anew."));
                                 } else {
                                     say(t!("The lobby is not locked."));
                                 }
                             }
                             Command::Start => start_round(app, &host, &mut hl, &offer, args.no_launch),
-                            Command::Again if hl.own_was_in_world => say(t!(
+                            Command::Again if hl.me.line.was_in_world => say(t!(
                                 "In the middle of the round a restart loads the old state. As soon as everybody has closed the game, \
                                  the newest save is handed out; then “start” goes on."
                             )),
-                            Command::Again if hl.game.missing() => {
-                                hl.starts.new_round();
+                            Command::Again if hl.me.line.no_game => {
+                                hl.me.starts.new_round();
                                 start_here(app, host.lobby().packs.as_ref(), &mut hl, &offer, args.no_launch);
-                                hl.own.no_game = false;
-                                hl.own.game_closed = false;
-                                hl.own.left_world = false;
-                                host.set_host_report(hl.own.report());
+                                host.set_host_report(hl.me.line.report());
                             }
                             Command::Again => say(t!("The game is running already or being started.")),
                             Command::Save => {
@@ -1201,7 +1124,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                             if hl.reload == Some(Reload::Snapshot) {
                                 set_reload(&mut hl, &host, Some(Reload::Fetch));
                             }
-                            let changed = snapshot.meta.sha256 != hl.own.save_sha256;
+                            let changed = snapshot.meta.sha256 != hl.me.line.save_sha256;
                             // The file first, then its description: whoever sees the
                             // new hash can fetch the matching file.
                             offer.publish(&snapshot, &files);
@@ -1210,8 +1133,8 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                             host.set_lobby_save(Some(offered.clone()));
                             offer.watch_from(offered);
                             if changed {
-                                hl.own.save_sha256 = snapshot.meta.sha256.clone();
-                                host.set_host_report(hl.own.report());
+                                hl.me.line.save_sha256 = snapshot.meta.sha256.clone();
+                                host.set_host_report(hl.me.line.report());
                                 say(t!(
                                     "New state of the save {slot} ({size}) – the players fetch it automatically.",
                                     slot = &save_slot,
@@ -1251,18 +1174,9 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
             }
             if last_game_check.elapsed() >= play::game_check_interval(app) {
                 last_game_check = Instant::now();
-                let running = hl.own.mod_connected || app.system.game_running();
-                hl.starts.observe(running);
-                hl.game.look(app, running);
-                let closed = hl.game.missing() && hl.own_was_in_world;
-                if std::mem::replace(&mut hl.own.no_game, hl.game.missing()) != hl.own.no_game
-                    || std::mem::replace(&mut hl.own.game_closed, closed) != closed
-                {
-                    host.set_host_report(hl.own.report());
-                }
+                let running = hl.me.look(app);
+                host.set_host_report(hl.me.line.report());
                 let lobby_now = host.lobby();
-                hl.in_world_seen |= hl.started
-                    && (hl.own.in_world || lobby_now.players.iter().any(|p| p.state == PlayerState::InWorld));
                 if hl.reload == Some(Reload::Quit) {
                     let mut still = games_running(&lobby_now);
                     if running {
@@ -1275,7 +1189,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                 }
                 match hl.reload {
                     None => {
-                        if let Some(who) = left_mid_round(&hl, &lobby_now, running) {
+                        if let Some(who) = who_left(&hl.me.line, &lobby_now, running) {
                             set_reload(&mut hl, &host, Some(Reload::Quit));
                             host.notice(&wire!(
                                 "{who} left the round. To load anew together, please close the game without saving; \

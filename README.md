@@ -46,8 +46,8 @@ If Steam asks something at the start, click "Continue". The host's game stays pa
 
 **If something breaks off during the round**
 
-- The connection drops, the game still runs: Sims4Friends reconnects by itself and the host's game waits. What happened in
-  between can be missing in that player's game; a message in the game says so. Then load anew together.
+- The connection drops while somebody is still loading: Sims4Friends reconnects by itself and the host's game waits.
+- The connection drops in the world: that player comes back as soon as everybody has loaded anew together.
 - Loading anew together, also when somebody's game has closed: the host saves and quits the game, the others quit without
   saving. Once all games are closed, everybody gets the newest save, and the host clicks **Start game** again.
 

@@ -171,8 +171,8 @@ fn a_newer_save_is_announced_when_the_mod_connects() {
 }
 
 /// While the first copy of the save is loading, the launcher already follows
-/// the game: nobody waits for a player during the outage, but again once it is
-/// back, although its game was closed meanwhile. Ctrl+C works in that phase as well.
+/// the game: before the round starts nobody can leave it, so the host waits
+/// during the outage and goes on waiting when the game was closed meanwhile. Ctrl+C works in that phase as well.
 #[test]
 fn the_first_fetch_does_not_block_the_session() {
     let h = host_fixture(&noise(50_000, 1), &[]);
@@ -188,7 +188,7 @@ fn the_first_fetch_does_not_block_the_session() {
     m.send_state(&state(true, &[]));
     host_mod.wait_session(|s| s.locked && s.expected.is_empty());
     px.cut();
-    host_mod.wait_session(|s| s.locked && s.expected.is_empty());
+    host_mod.wait_session(|s| s.locked && s.expected == vec![1]);
     drop(m); // the game ends during the outage
     client.wait_line("The connection to the host was ended");
     write(&h.saves().join(SLOT), &noise(20_000_000, 2));
@@ -201,7 +201,7 @@ fn the_first_fetch_does_not_block_the_session() {
     let end = std::time::Instant::now() + Duration::from_secs(2);
     while std::time::Instant::now() < end {
         let _ = host_mod.notices(Duration::from_millis(100));
-        assert_eq!(host_mod.last_session.as_ref().unwrap().expected, vec![1], "the host waits again");
+        assert_eq!(host_mod.last_session.as_ref().unwrap().expected, vec![1], "the host goes on waiting");
     }
     let _m = FakeMod::connect(&fx);
     client.wait_nth("The mod in the game is connected", 2);
@@ -530,7 +530,7 @@ fn a_restarted_client_does_not_start_the_game_twice() {
     host.send_line("start");
     anna.wait_line("click “Resume Game”");
     anna.kill();
-    host.wait_all(&["  Anna  ", "Left the round"]);
+    host.wait_all(&["  Anna  ", "Connection lost"]);
     let mut anna = start_client(&fx, "Anna", "code", port, &[]);
     anna.wait_line("Sims4Friends has only just started The Sims 4");
     anna.wait_line("click “Resume Game”");

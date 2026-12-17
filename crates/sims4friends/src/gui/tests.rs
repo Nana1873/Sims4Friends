@@ -123,7 +123,7 @@ fn packs(codes: &[&str]) -> Vec<String> {
 
 fn player(id: u16, name: &str, state: PlayerState, owned: &[&str], has_save: bool) -> LobbyPlayer {
     let save_sha256 = if has_save { "aa".into() } else { String::new() };
-    LobbyPlayer { id, name: name.into(), state, detail: String::new(), packs: Some(packs(owned)), save_sha256 }
+    LobbyPlayer { id, name: name.into(), state, detail: String::new(), packs: Some(packs(owned)), save_sha256, left: false }
 }
 
 fn lobby(locked: bool, states: [PlayerState; 3]) -> Lobby {
@@ -139,6 +139,11 @@ fn lobby(locked: bool, states: [PlayerState; 3]) -> Lobby {
         started: false,
         reloading: false,
     }
+}
+
+/// The host's round runs.
+fn running(states: [PlayerState; 3]) -> Lobby {
+    Lobby { started: true, ..lobby(true, states) }
 }
 
 fn session(role: Role, me: u16, lobby: Lobby) -> Session {
@@ -193,8 +198,7 @@ fn lobby_of_the_host() {
     desk.click("×");
     assert!(!desk.shows("Ben lost the connection."));
 
-    desk.harness.state_mut().take(Event::Started);
-    desk.harness.state_mut().take(Event::Lobby { lobby: lobby(true, [InWorld, InWorld, InGame]), me: 0 });
+    desk.harness.state_mut().take(Event::Lobby { lobby: running([InWorld, InWorld, InGame]), me: 0 });
     desk.steps();
     assert!(desk.shows("Game paused, waiting for Cem") && !desk.can_press("Resync save"));
     desk.click("⏵ Log");
@@ -373,7 +377,7 @@ fn the_save_is_offered_again_only_while_somebody_lacks_it_outside_a_round() {
     desk.steps();
     assert!(desk.can_press("Resync save"));
     // In a running round the players get the host's state live.
-    desk.harness.state_mut().take(Event::Started);
+    desk.harness.state_mut().take(Event::Lobby { lobby: running([Ready, Ready, Syncing]), me: HOST_PEER });
     desk.steps();
     assert!(desk.shows("Resync save") && !desk.can_press("Resync save"));
 }
@@ -381,17 +385,15 @@ fn the_save_is_offered_again_only_while_somebody_lacks_it_outside_a_round() {
 #[test]
 fn a_player_does_not_restart_alone_in_the_middle_of_the_session() {
     // Closed after it was in the world: only loading anew together brings it back.
-    let mut l = lobby(true, [InWorld, Starting, Ready]);
-    l.players[1].detail = crate::lobby::LEFT_ROUND.into();
+    let mut l = running([InWorld, Starting, Ready]);
+    l.players[1].left = true;
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Client, 1, l.clone())));
-    desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::NoGame(true));
     desk.steps();
     assert!(!desk.shows("Start again"), "restart button");
     assert!(desk.shows("You left the round. Once everybody has closed the game, the newest save is shared."), "hint");
     desk.picture("game-closed");
     // While everybody loads anew.
-    l.started = true;
     l.reloading = true;
     desk.harness.state_mut().take(Event::Lobby { lobby: l.clone(), me: 1 });
     desk.steps();
@@ -400,18 +402,17 @@ fn a_player_does_not_restart_alone_in_the_middle_of_the_session() {
     // The round is over: the host starts again.
     l.started = false;
     l.reloading = false;
-    l.players[1].detail.clear();
+    l.players[1].left = false;
     desk.harness.state_mut().take(Event::Lobby { lobby: l, me: 1 });
     desk.steps();
-    assert!(!desk.gui().session.as_ref().unwrap().started && !desk.shows("Start again"));
+    assert!(!desk.gui().session.as_ref().unwrap().started() && !desk.shows("Start again"));
 }
 
 #[test]
 fn a_game_that_does_not_run_can_be_started_again() {
-    let mut l = lobby(true, [InWorld, Starting, Ready]);
+    let mut l = running([InWorld, Starting, Ready]);
     l.players[1].detail = crate::lobby::NO_GAME.into();
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Client, 1, l)));
-    desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::NoGame(true));
     desk.steps();
     assert!(desk.shows("Start again") && desk.shows(&sims4friends_lang::received(crate::lobby::NO_GAME)) && desk.shows("The Sims 4 is not running"));
@@ -484,8 +485,8 @@ fn one_window() {
         desk.click("Lock lobby");
         desk.until("the locked lobby", |d| d.shows("Start game"));
         desk.click("Start game");
-        desk.until("the start", |d| d.gui().session.as_ref().is_some_and(|s| s.started));
-        desk.until("Ben leaving", |d| d.shows(crate::lobby::LEFT_ROUND));
+        desk.until("the start", |d| d.gui().session.as_ref().is_some_and(|s| s.started()));
+        desk.until("Ben leaving", |d| d.shows("Connection lost"));
         desk.click("End session");
         desk.until("the start view", |d| d.gui().session.is_none());
         // Once more in the same window.
@@ -500,7 +501,7 @@ fn one_window() {
         g.cfg.join_addr = std::fs::read_to_string(&invitation).unwrap();
         g.join();
         desk.until("the lobby", |d| players(d) == 2);
-        desk.until("the start", |d| d.gui().session.as_ref().is_some_and(|s| s.started));
+        desk.until("the start", |d| d.gui().session.as_ref().is_some_and(|s| s.started()));
         desk.click("Leave");
         desk.click("Cancel");
         desk.harness.state_mut().leave(false);
@@ -557,12 +558,12 @@ fn german_window() {
     assert!(desk.shows("Dana hat eine neuere Version"));
     desk.picture("start-join");
 
-    let mut l = lobby(true, [InWorld, Starting, Ready]);
+    let mut l = running([InWorld, Starting, Ready]);
     l.players[1].detail = crate::lobby::NO_GAME.into();
     l.players[2].detail = sims4friends_net::host::LOST_TEXT.into();
     l.players[2].state = Checking;
+    l.players[2].left = true;
     desk.harness.state_mut().session = Some(session(Role::Client, 1, l));
-    desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::NoGame(true));
     desk.steps();
     assert!(desk.shows("Spiel läuft nicht") && desk.shows("Hat die Runde verlassen") && desk.shows("Nochmal starten"));

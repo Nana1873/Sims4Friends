@@ -494,6 +494,10 @@ pub struct LobbyPlayer {
     /// SHA-256 of the shared save as this player has it in place. Empty if not yet.
     #[serde(default)]
     pub save_sha256: String,
+    /// Left the round, see [`LobbyReport::left`]; also set by the host when the
+    /// connection of somebody in the round's world is gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
 }
 
 /// Which packs the session runs with: the ones every player owns.
@@ -583,6 +587,10 @@ pub struct LobbyReport {
     pub packs: Option<Vec<String>>,
     #[serde(default)]
     pub save_sha256: String,
+    /// Was in the world of the running round and is not any more (game closed,
+    /// main menu). Nobody waits for this player; everybody loads anew.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
 }
 
 /// Host -> every client, once, when the host starts the locked lobby.

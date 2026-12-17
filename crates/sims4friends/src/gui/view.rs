@@ -42,7 +42,7 @@ pub fn window_title(gui: &Gui) -> String {
 }
 
 fn session_title(s: &Session) -> String {
-    match (s.role, s.started, s.locked()) {
+    match (s.role, s.started(), s.locked()) {
         (_, true, _) => t!("Session running"),
         (Role::Client, ..) => match s.host_name() {
             Some(host) => t!("{host}’s lobby", host),
@@ -540,7 +540,7 @@ fn session_view(gui: &mut Gui, ctx: &Context) {
         let last = gui.log.last().cloned();
         let Some(s) = &mut gui.session else { return };
         let (ready, all) = s.ready();
-        let beside = match s.role == Role::Host && !s.started && s.lobby.is_some() {
+        let beside = match s.role == Role::Host && !s.started() && s.lobby.is_some() {
             true => t!("{n} of {all} ready", n = ready, all),
             false => String::new(),
         };
@@ -603,7 +603,7 @@ fn session_facts(s: &Session, ui: &mut Ui) {
 fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
     let name = if p.id == HOST_PEER { format!("{} ({})", p.name, ts!("Host")) } else { p.name.clone() };
     // Once the game was started, being "ready" is no longer enough.
-    let done = if s.started { p.state == PlayerState::InWorld } else { lobby::is_ready(p, l.save.as_ref()) };
+    let done = if s.started() { p.state == PlayerState::InWorld } else { lobby::is_ready(p, l.save.as_ref()) };
     let status = match (&s.progress, p.state) {
         (Some((what, done, total)), PlayerState::Syncing) if p.id == s.me && *total > 0 => {
             let percent = done * 100 / total;
@@ -613,10 +613,7 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
             };
             Cell::Bar(*done as f32 / *total as f32, text)
         }
-        // Closed, main menu, connection lost: one state, nobody waits for it.
-        _ if lobby::left_round(p) => Cell::Dot(WARN, lobby::status_text(p)),
-        (_, PlayerState::Starting) if p.detail.starts_with(lobby::NO_GAME) => Cell::Dot(WARN, lobby::status_text(p)),
-        (_, state) => Cell::Dot(if done { GOOD } else { WARN }, lobby::state_text(state).to_string()),
+        _ => Cell::Dot(if done { GOOD } else { WARN }, lobby::status_text(p)),
     };
     let save = match &l.save {
         None => Cell::Soft(t!("no save")),
@@ -653,7 +650,7 @@ fn notes(s: &mut Session, ui: &mut Ui) {
         list.push(Note::warn(ts!("The Sims 4 is not running"), text));
     }
     let off = s.my_packs_off();
-    if s.locked() && !s.started && !off.is_empty() {
+    if s.locked() && !s.started() && !off.is_empty() {
         let head = match off.len() {
             1 => t!("{pack} is off this time", pack = packnames::name(&off[0])),
             n if n <= 3 => t!("{packs} are off this time", packs = packnames::list(&off, 3)),
@@ -739,13 +736,13 @@ fn actions(gui: &mut Gui, ui: &mut Ui) {
         ui.add_enabled(false, egui::Button::new(ts!("Closing")).min_size(Vec2::new(0.0, 44.0)));
         return;
     }
-    let (host, locked, started, ready) = (s.role == Role::Host, s.locked(), s.started, s.lobby.is_some());
+    let (host, locked, started, ready) = (s.role == Role::Host, s.locked(), s.started(), s.lobby.is_some());
     let (status, warn) = status_text(s);
-    let no_game = s.no_game;
+    let no_game = started && s.no_game;
     let reloading = !s.reload.is_empty() || s.lobby.as_ref().is_some_and(|l| l.reloading);
     // A player whose game was closed in the middle of the session does not
     // start it again alone: that would load the old state (everybody loads anew).
-    let closed = !host && s.mine().is_some_and(lobby::left_round);
+    let closed = !host && s.mine().is_some_and(|p| p.left);
     // Only while somebody still needs the save: in a running round the
     // players get the host's state live.
     let save_missing = host
@@ -753,7 +750,7 @@ fn actions(gui: &mut Gui, ui: &mut Ui) {
         && s.lobby.as_ref().is_some_and(|l| {
             l.players.iter().any(|p| {
                 p.id != HOST_PEER
-                    && p.detail != sims4friends_net::host::LOST_TEXT
+                    && !lobby::is_lost(p)
                     && !lobby::has_save(p, l.save.as_ref())
             })
         });
@@ -822,7 +819,7 @@ fn status_text(s: &Session) -> (String, bool) {
     if s.role != Role::Host && s.lobby.as_ref().is_some_and(|l| l.reloading) {
         return (t!("Everybody loads anew: quit the game without saving. Then the newest save is shared."), true);
     }
-    if s.role != Role::Host && s.mine().is_some_and(lobby::left_round) {
+    if s.role != Role::Host && s.mine().is_some_and(|p| p.left) {
         return (t!("You left the round. Once everybody has closed the game, the newest save is shared."), false);
     }
     let waiting = s.waiting_for();
@@ -832,10 +829,10 @@ fn status_text(s: &Session) -> (String, bool) {
     if s.lobby.is_none() {
         return (String::new(), false);
     }
-    if s.started && s.no_game {
+    if s.started() && s.no_game {
         return (String::new(), false);
     }
-    if s.started {
+    if s.started() {
         let load = |save: &str| match s.resume {
             true if crate::autoload::available() => t!("The household loads by itself ({save}).", save),
             true => t!("Click “{button}” in the game ({save}).", button = in_game(RESUME), save),

@@ -38,8 +38,6 @@ pub enum Event {
     Mods(ModNews),
     /// Script mods the game here could not load.
     FailedMods(Vec<String>),
-    /// The host gave the start signal.
-    Started,
     /// The save to load in the game, as the game shows it; `steam_asks` when Steam
     /// was told to start the game with options it may ask about; `resume` when the
     /// game's "Resume Game" opens it.
@@ -48,8 +46,6 @@ pub enum Event {
     NoGame(bool),
     /// What loading anew waits for; empty when it is not under way.
     Reload(String),
-    /// The round ended after everybody closed the game; the host starts again.
-    RoundOver,
     /// No connection to the host at the moment; the session goes on trying.
     Disconnected,
     Question(Question),

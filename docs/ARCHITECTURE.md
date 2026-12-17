@@ -60,7 +60,7 @@ host go to the local mod.
 ## Lobby
 
 1. Everybody lands in the lobby. The host sends it in full after `Welcome` and at every change (`Lobby`); every launcher
-   reports its own line (`LobbyReport`: state, packs, checksum of the save).
+   reports its own line (`LobbyReport`: state, packs, checksum of the save, whether it left the round).
 2. States (`PlayerState`): `checking` → `syncing` → `ready` → `starting` → `in_game` (mod connected) → `in_world`
    (household loaded).
 3. The pack plan is the intersection of all players' packs (`PackPlan::from_players`); whatever somebody has beyond that
@@ -196,7 +196,7 @@ The signatures are an overview and may differ in detail; the code is authoritati
 ## Starting the game, and packs
 
 - `starts.rs` remembers the last start (packs switched off, time) in `sims4friends-packs-off.json`; within 5 minutes
-  nothing is started twice. `play::GameWatch` reports when the game is not running.
+  nothing is started twice. `play::OwnGame` watches the own game, the same for host and player.
 - `sims4friends-packs.json` separates `packs` (confirmed by the game) and `guessed` (only folders seen). If the game
   suddenly no longer reports most packs, the known list stays until the loss has lasted 24 hours
   (`OwnPacks::sudden_loss`).
