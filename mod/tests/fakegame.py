@@ -436,7 +436,13 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     objects.system.c_api_create_object = c_api_create_object
     objects.system.c_api_destroy_object = c_api_destroy_object
     objects.system.c_api_reset_object = c_api_reset_object
-    for name in ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object"):
+
+    def c_api_set_object_state_index(obj_id, state_index, zone_id):
+        fake.buy_calls.append(("look", obj_id, state_index))
+        fake.things[obj_id].state_index = state_index
+    objects.system.c_api_set_object_state_index = c_api_set_object_state_index
+    for name in ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object",
+                 "c_api_set_modular_pieces", "c_api_clear_modular_pieces"):
         setattr(objects.system, name, lambda *args: None)
     build_buy = types.ModuleType("build_buy")
 

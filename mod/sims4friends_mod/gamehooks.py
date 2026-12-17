@@ -1425,13 +1425,17 @@ def _make_console_command(st, name):
 # c_api_destroy_object. Household inventory: into it c_api_destroy_object, then
 # c_api_house_inv_obj_added(zone, household, id, definition); out of it create,
 # place, then c_api_house_inv_obj_removed; sold from it only _removed and the
-# money; undoing is the same backwards, under the same id. At a player none of it is seen: the own game's object
+# money; undoing is the same backwards, under the same id.
+# [A] Another colour: c_api_set_object_state_index(id, state, zone). It is the only function for the look of an
+# object that Simulation_x64.dll names. Not seen in the game yet.
+# At a player none of it is seen: the own game's object
 # messages are muted, and the host knows nothing of it.
 _BUY_CALLS = (
     ("build_buy", ("c_api_buildbuy_session_begin", "c_api_buildbuy_session_end", "c_api_set_object_location",
                    "c_api_set_object_location_ex", "c_api_modify_household_funds", "c_api_house_inv_obj_added",
                    "c_api_house_inv_obj_removed")),
-    ("objects.system", ("c_api_create_object", "c_api_destroy_object", "c_api_reset_object")),
+    ("objects.system", ("c_api_create_object", "c_api_destroy_object", "c_api_reset_object",
+                        "c_api_set_object_state_index")),
 )
 
 
@@ -1475,7 +1479,8 @@ def _wrap_traced(module, name):
 # The trace comes second and so lies on top: it also logs what the handler "buy" keeps from the game.
 _BUY_HOOKS = _hooks_for("buy", _BUY_CALLS, _wrap_buy) + _hooks_for("trace", _BUY_CALLS + (
     ("build_buy", ("c_api_wall_contour_update", "c_api_buildbuy_zones_changed")),
-    ("objects.system", ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object")),
+    ("objects.system", ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object",
+                        "c_api_set_modular_pieces", "c_api_clear_modular_pieces")),
 ), _wrap_traced)
 
 
@@ -1644,7 +1649,7 @@ def buy_closure(steps):
                 if zone.find_object(step[1]) is not None or step[1] in made:
                     raise BuyRefused(lang.wire("%s exists already") % step[1])
                 made.add(step[1])
-            elif step[0] in ("place", "move", "destroy") and step[1] not in made \
+            elif step[0] in ("place", "move", "destroy", "look") and step[1] not in made \
                     and zone.find_object(step[1]) is None:
                 raise BuyRefused(lang.wire("%s does not exist at the host") % step[1])
             elif (step[0] == "take" or step[0] == "store" and not step[2] and step[1] not in made
@@ -1698,6 +1703,9 @@ def buy_closure(steps):
                 if not funds(amount, services.active_household_id(), reason, zone_id):
                     raise BuyRefused(lang.wire("Money %+d refused") % amount)
                 done.append("money %+d" % amount)
+            elif kind == "look":
+                system.c_api_set_object_state_index(step[1], step[2], zone_id)
+                done.append("%s looks different (%d)" % (step[1], step[2]))
             elif kind == "destroy":
                 obj_id = step[1]
                 obj = zone.find_object(obj_id)

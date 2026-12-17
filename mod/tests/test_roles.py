@@ -1957,6 +1957,13 @@ class DragTest(HostCase):
         self.assertEqual(fake.buy_calls, [])                                # 999 is not there: nothing either
         self.assertNotIn(779, fake.things)
 
+    def test_a_player_gives_an_object_another_colour(self):
+        fake = self.fake
+        self.command(1, wire.BUY_COMMAND, wire.encode_buy([["look", 501, 3]]))
+        self.assertEqual((fake.buy_calls, fake.things[501].state_index), ([("look", 501, 3)], 3))
+        self.command(1, wire.BUY_COMMAND, wire.encode_buy([["look", 501, 4], ["look", 999, 1]]))
+        self.assertEqual(fake.things[501].state_index, 3)                   # 999 is not there: nothing at all
+
     def stock_told(self):
         return [m for _p, m in self.link.controls(1, "stock")]
 
@@ -2525,6 +2532,13 @@ class ClientTest(GameCase):
         fake.tick()
         self.assertEqual(self.buy_sent(), [[["funds", 72, 6], ["destroy", 502],
                                             ["move", 501, [77, 0, 1], number, 0, [3, 12], 0]]])
+        system.c_api_set_object_state_index(501, 2, 77)              # another colour
+        obj = system.c_api_create_object(77, 443087, 0, 0, 1, 0)
+        system.c_api_set_object_state_index(obj.id, 5, 77)           # before it is placed
+        bb.c_api_set_object_location_ex(77, obj.id, surface, here, 0, (0, 0), 0)
+        fake.tick()
+        self.assertEqual([[s[:4] for s in steps] for steps in self.buy_sent()],
+                         [[["look", 501, 2], ["create", obj.id, 443087, 5], ["place", obj.id, [77, 0, 1], number]]])
         self.link.session("idle", 0, [])                            # alone again: the game's own functions
         fake.tick()
         bb.c_api_modify_household_funds(-10, 4242, 5, 77)
@@ -3638,12 +3652,13 @@ class HostWindowPauseTest(HostCase):
         self.become_host(ready=(1,))
         self.fake.execute("clock.pause", self.MODAL)
         self.fake.execute("clock.setspeed", "paused", "Layout Manager Set Modal Visible")
+        self.fake.execute("clock.request_pause", "travelMap")
         self.assertEqual(self.ran(), [])
         self.fake.execute("clock.unpause", self.MODAL)                  # taking it back always runs
         self.fake.execute("clock.setspeed", "one", "Layout Manager Set Modal Visible")
         self.fake.execute("clock.pause")                                # the host's own pause button
         self.assertEqual(self.ran(), ["clock.unrequest_pause", "clock.setspeed", "clock.request_pause"])
-        self.assertEqual(self.rt.stats["host_window_pauses"], 2)
+        self.assertEqual(self.rt.stats["host_window_pauses"], 3)
 
     def test_without_players_a_window_pauses_as_usual(self):
         self.become_host(ready=())

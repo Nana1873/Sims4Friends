@@ -62,8 +62,8 @@ OPTION_NAMES = (
 )
 BLOCKED_NAMES = frozenset(("clock.build_buy_pause_unpause",) + CAS_NAMES + OPTION_NAMES)
 
-# Pause handles the UI uses for modal windows (clock_commands._get_speed_source).
-MODAL_HANDLES = ("Layout Manager Set Modal Visible", "Dialog Manager Set Dialog Visible")
+# Pause handles the UI uses for its windows (clock_commands._get_speed_source; "travelMap" seen in the game, 1.130).
+MODAL_HANDLES = ("Layout Manager Set Modal Visible", "Dialog Manager Set Dialog Visible", "travelMap")
 _CLOCK_HANDLE_ARG = {
     "clock.request_pause": 0, "clock.pause": 0,
     "clock.unrequest_pause": 0, "clock.unpause": 0,

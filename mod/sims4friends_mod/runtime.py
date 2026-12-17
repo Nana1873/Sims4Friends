@@ -1412,7 +1412,7 @@ class HostCtl(object):
         object last, and a warning if somebody else did so shortly before."""
         now = self.rt.clock()
         for step in steps:
-            if step[0] in ("place", "move", "destroy") and len(step) > 1:
+            if step[0] in ("place", "move", "destroy", "look") and len(step) > 1:
                 last = self.buy_touch.get(step[1])
                 if last is not None and last[0] != peer.name and now - last[1] < BUY_TOUCH_SECONDS:
                     log.warn("Host: %s and %s touched object %s shortly after each other (%.1f s, %s)" % (
@@ -2412,6 +2412,12 @@ class ClientCtl(object):
                 obj_id = hooks.object_id_of(args[1])
                 if self.buy_new.pop(obj_id, None) is None:
                     self._buy_step(["destroy", obj_id])
+            elif name == "c_api_set_object_state_index":
+                obj_id, look = int(args[0]), int(args[1])
+                if obj_id in self.buy_new:
+                    self.buy_new[obj_id][3] = look       # not placed yet: bought in this colour
+                else:
+                    self._buy_step(["look", obj_id, look])
             else:
                 obj_id = int(args[1])
                 surface, transform = hooks.numbers_of(args[2], args[3])

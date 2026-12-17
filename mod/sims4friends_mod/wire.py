@@ -146,7 +146,7 @@ def decode_drop(args):
 
 
 BUY_COMMAND = "sims4friends.buy"
-BUY_KINDS = ("create", "place", "move", "funds", "destroy", "store", "take")
+BUY_KINDS = ("create", "place", "move", "funds", "destroy", "store", "take", "look")
 MAX_BUY_STEPS = 64
 # the program reports changes of the household inventory: (zone, household, object id, definition id)
 STOCK_CALLS = ("c_api_house_inv_obj_added", "c_api_house_inv_obj_removed")
@@ -159,7 +159,7 @@ def encode_buy(steps):
     ["move", ...] with the same values (after the game moved it itself),
     ["funds", amount, reason], ["destroy", obj_id],
     ["store", obj_id, data] into the household inventory (data: "" for an object of the world, else its saved
-    data as base64), ["take", obj_id] out of it. surface: 3 numbers or None, transform: 7 numbers."""
+    data as base64), ["take", obj_id] out of it, ["look", obj_id, state] another colour. surface: 3 numbers or None, transform: 7 numbers."""
     return json.dumps(steps, separators=(",", ":"))
 
 
@@ -195,9 +195,9 @@ def decode_buy(args):
                     raise WireError("buy without a place")
                 out.append([kind, _int(obj_id), _numbers(surface, 3, int), place, _int(parent_id),
                             [_int(v) for v in parent_type], _int(slot_hash)])
-            elif kind == "funds":
-                _k, amount, reason = step
-                out.append([kind, _int(amount), _int(reason)])
+            elif kind in ("funds", "look"):
+                _k, first, second = step
+                out.append([kind, _int(first), _int(second)])
             elif kind == "store":
                 _k, obj_id, saved = step
                 if not isinstance(saved, str):
