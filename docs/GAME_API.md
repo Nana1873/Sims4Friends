@@ -545,6 +545,13 @@ n.show_dialog()
 - [V] More operations for one player (hint from s4-online, numbers and senders checked against the game):
   - Panels on the channel of their Sim: `TAKE_PHOTO` (262), `NOTEBOOK_VIEW` (252), `BOOK_VIEW` (900, spellbook),
     `UNIVERSITY_ENROLLMENT_WIZARD` (950). `COMMUNITY_POLICY_BOARD` (1000) has no owner, but `sim_id`=1.
+  - Photos (seen in the game Dec 17): after `TAKE_PHOTO` the player's program takes the picture itself. On closing it sends
+    `photography.get_photo_list 2,0,0,<sim> <instance>,<type>,<group>,…,<mood>`: only the resource key of each picture (type
+    3901600607), never the picture. Without a photo the list is empty. The host then creates the photo object with that
+    key (`Photography.create_photo_from_photo_data`) and sends the others only that key (operations 72 and 172, at most
+    163 bytes); a program without the picture shows a black area. Two starts of the game with the same save, one as host
+    and one as player, gave the first photo the same instance (9799832789158199297) but another group (8388866, 8388608;
+    reason unknown). [A] So instances of two PCs can clash.
   - Answers to a command, without an owner: `TRAVEL_MENU_INFO` (157), `TRAVEL_VIEW_HOUSEHOLDS_INFO` (188),
     `SIM_SERVER_RESPONSE_FAILED` (119, cancelling refused; also comes without a command, then to everybody).
   - `TRAVEL_GROUP_LIST` (197) still goes to everybody: the game also sends it when a travel group is made or ends.

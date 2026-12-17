@@ -15,7 +15,8 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | What | Simulated | Real players | Note |
 |---|---|---|---|
 | Lobby, loading, playing, speed changed by players, saving | ✅ | ✅ | saving halts everybody for 1–5 s (5) |
-| Players drag items | ✅ | ✅ | |
+| Players drag items | ✅ | ✅ | Dec 17, 0.6.0: a guitar out of the Sim's inventory, placed, moved, played, put back |
+| Photos: taking one, hanging it on the wall | 🟡 | ❌ | only the photographer sees the picture (see “Known bugs”) |
 | Travelling together | ✅ | ✅ | |
 | Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods and the panels |
 | Windows of the host do not stop the world (2) | ✅ | ❌ | |
@@ -27,7 +28,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Household inventory after travelling (3) | 🟡 | ❌ | at the host; not what the player's game makes of it |
 | Undoing a sale: quality and contents come back (3) | 🟡 | ❌ | only a rug |
 | Two players at the same object (3) | ❌ | ❌ | only possible with real players |
-| Windows only at the player they concern | 🟡 | ❌ | choosing a trip: yes. Not: photo, notebook, spellbook, university enrollment, action plans |
+| Windows only at the player they concern | 🟡 | ❌ | choosing a trip: yes; photo: went to the right player. Not: notebook, spellbook, university enrollment, action plans |
 | Windows go to whoever last gave the Sim an order | ❌ | ❌ | |
 | Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | 🟡 | ❌ | questions for a player not in the world yet: yes; Sim bar and queues not looked at |
 | Click on a Sim that somebody already controls | ❌ | ❌ | |
@@ -167,6 +168,13 @@ a DST decoder would be new.
 
 ## Known bugs and limits
 
+- **Photos: only the photographer's PC has the picture.** Everybody else gets the object with the number of the picture; at
+  the host a photo with a made-up number hung on the wall as a black frame (seen in the game, Dec 17; a real photo of
+  another PC not looked at). The numbers of two PCs might also clash (GAME_API 8.1), then a player would see a wrong
+  picture. To do: send the picture along. First find out where the game keeps it (no file of its own appeared) and whether
+  it gets into the host's save.
+- If a player leaves a question of the game unanswered, the Sims in that conversation stand still until it is answered
+  (seen in the game, Dec 17: a Yes/No question stopped four Sims). When the player leaves, the host gets the question.
 - When a player becomes ready, the host's mod needs about 0.6 s in that tick (measured in the game): a short jerk at the
   host. Probably from sending queues and Sim bar again.
 - A player's job event could not be reproduced (`careers.add_career` does not find the detective career under any name
