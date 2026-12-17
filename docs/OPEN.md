@@ -132,6 +132,27 @@ In this order. After a test also change the table above.
    main menu, host alone): two archives broken on purpose were named, 15 installed mods and one with packed caches were not.
    Not recognised: `.package` files, and archives the game does not load at all (too deep in folders).
 
+## Simplifying (review of Dec 17)
+
+In this order, each with a test that fails first where a bug is named.
+
+1. **One state for the round.** Who takes part, has left or is waited for is kept in several places of the launcher and the
+   mod; the first two bugs below come from that.
+2. **One way to patch the game.** `gamehooks.py` has six; only `_hook_drop` needs one of its own. It would also prepare
+   loading a changed mod into the running game.
+3. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
+   third bug below comes from that. Needs a travel test in the game.
+
+Bugs found, not fixed yet:
+- A connection lost while a player is still loading makes everybody load anew, although the player is let back in
+  (`lobby::left_round` counts it always, the net layer only in the world). Reproduced (test not kept).
+- After the round has ended a player's line says “Game not running” instead of ready, and `again` in its console starts the
+  game before the host's (`joining.rs` does not reset that the game was started). Reproduced (test not kept).
+- If a travelling player's loading screen is still up 15 s after the host's world was in (`ClientCtl._release_held`), the
+  player's own simulation runs on afterwards. Read in the code only.
+- Players who join through the console send no launcher log to the host (only `Window::write_log` collects it).
+- `tools/gametest/common.sh` ends every `sims4friends.exe` on the PC, not only its own.
+
 ## After that, in this order
 
 No hangs → buy mode: the open points from 3. → comparing mods in the lobby → architecture build mode.

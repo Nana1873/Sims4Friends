@@ -27,7 +27,7 @@ the internet, no relay: one player hosts, up to 8 others connect directly by IP 
 
 | Crate / folder | Task |
 |---|---|
-| `crates/sims4friends-proto` | **Frozen** protocol: framing, messages, auth, version comparison. Do not change. |
+| `crates/sims4friends-proto` | Protocol: framing, messages, auth, version comparison. **Frozen** is its bootstrap part (what different versions must understand of each other, see `lib.rs`): do not change that. |
 | `crates/sims4friends-net` | Host server, client connection, handshake, file transfer, search, address rules, IPC bridge to the mod. |
 | `crates/sims4friends-doctor` | Find game/folders, read versions, detect and fix problems, install the mod, self-update, save slots, mod inventory. |
 | `crates/sims4friends-lang` | The language of the texts players see: English in the code (`t!`), German in `de/*.json`. Texts for other players travel in English (`wire!`) and are translated where they are shown (`received`). The mod does the same in `lang.py`/`lang_de.py`. |
@@ -162,10 +162,9 @@ pub fn apply(i: &Install, fix: &Fix, ctx: &Ctx) -> anyhow::Result<String>;  // r
 
 pub mod modinstall { pub fn install(i:&Install, ts4script:&[u8], cfg:&ModConfig) -> Result<PathBuf>;
                      pub fn installed_sha256(i:&Install) -> Option<String>; pub fn uninstall(i:&Install) -> Result<()>; }
-pub mod gameupdate { pub fn trigger(i:&Install) -> Result<String>;
-                     pub fn wait_for(i:&Install, want:&str, timeout:Duration, tick:&mut dyn FnMut(&UpdateState)) -> Result<String>;
-                     pub fn game_running() -> bool; }
-pub mod selfupdate { pub fn replace_and_restart(new_exe:&Path, expect_sha256:&str, args:&[OsString]) -> Result<Infallible>;
+pub mod gameupdate { pub fn trigger_with(i:&Install, sys:&dyn System) -> Result<String>;
+                     pub struct UpdateWatch; /* poll(i, sys) -> UpdateState, until `done` */ }
+pub mod selfupdate { pub fn swap_and_spawn(current:&Path, new_exe:&Path, expect_sha256:&str, args:&[OsString], spawn:…) -> Result<()>;
                      pub fn cleanup_old(); }
 pub mod saves { pub fn list(i:&Install) -> Vec<SaveInfo>; pub fn newest(i:&Install) -> Option<SaveInfo>;
                 pub fn import(i:&Install, file:&Path) -> Result<SaveInfo>; /* free slot, never overwrites */ }

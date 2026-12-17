@@ -5,7 +5,7 @@
 //! instruction for the player instead, in the player's language.
 
 use crate::packs::clean;
-use crate::sys::{RealSystem, System};
+use crate::sys::System;
 use crate::{Install, Platform};
 use anyhow::{anyhow, bail, Context, Result};
 use sims4friends_lang::t;
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 /// game honours it when passed through `steam.exe -applaunch` has been verified.
 pub const DISABLE_PACKS_ARG: &str = "-disablepacks:";
 
-/// If set, [`start`] appends the command line (program and arguments,
+/// If set, [`start_with`] appends the command line (program and arguments,
 /// tab-separated) to this file and starts nothing.
 pub const ENV_TEST_LAUNCH_LOG: &str = "SIMS4FRIENDS_TEST_LAUNCH_LOG";
 
@@ -128,17 +128,10 @@ pub fn plan_with(i: &Install, disabled_packs: &[String], steam_exe: Option<&Path
     }
 }
 
-/// Carries out the plan on the real machine. A [`LaunchPlan::Manual`] starts
-/// nothing. Honours [`ENV_TEST_LAUNCH_LOG`].
-pub fn start(plan: &LaunchPlan) -> Result<()> {
-    let log = std::env::var_os(ENV_TEST_LAUNCH_LOG).filter(|v| !v.is_empty()).map(PathBuf::from);
-    start_with(plan, log.as_deref(), &RealSystem)
-}
-
-/// [`start`] with the test log and the [`System`] given. With `test_log` the
-/// command line is appended there (one line, tab-separated) and nothing is
-/// started. Refuses while the game is already running (the packs could not
-/// change any more).
+/// Carries out the plan; a [`LaunchPlan::Manual`] starts nothing. With
+/// `test_log` (see [`ENV_TEST_LAUNCH_LOG`]) the command line is appended there
+/// (one line, tab-separated) and nothing is started. Refuses while the game is
+/// already running (the packs could not change any more).
 pub fn start_with(plan: &LaunchPlan, test_log: Option<&Path>, sys: &dyn System) -> Result<()> {
     let LaunchPlan::Start { program, args, .. } = plan else { return Ok(()) };
     if let Some(log) = test_log {
@@ -251,24 +244,6 @@ mod tests {
         // A manual plan neither logs nor starts.
         start_with(&LaunchPlan::Manual { instruction: "x".into() }, Some(&log), fx.sys.as_ref()).unwrap();
         assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
-    }
-
-    /// `start` itself honours the environment variable. The only test that sets
-    /// it; the program does not exist, so a broken hook fails instead of starting anything.
-    #[test]
-    fn start_honours_the_test_log_variable() {
-        let fx = Fixture::steam("1.0.0.0");
-        let log = fx.root().join("env-launch.log");
-        let program = fx.root().join("no-such-steam.exe");
-        let p = plan_with(&fx.install(), &codes(&["EP01"]), Some(&program));
-        std::env::set_var(ENV_TEST_LAUNCH_LOG, &log);
-        let result = start(&p);
-        std::env::remove_var(ENV_TEST_LAUNCH_LOG);
-        result.unwrap();
-        assert_eq!(
-            std::fs::read_to_string(&log).unwrap(),
-            format!("{}\t-applaunch\t1222670\t-disablepacks:EP01\n", program.display())
-        );
     }
 
     #[test]

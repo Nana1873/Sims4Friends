@@ -1,5 +1,5 @@
 //! Sims4Friends wire protocol. Shared by the launcher (host and client side) and,
-//! byte for byte, by the Python script mod (see `docs/PROTOCOL.md`).
+//! byte for byte, by the Python script mod.
 //!
 //! Framing: `[u32 LE len][u8 kind][payload]`, where `len = 1 + payload.len()`.
 //!
@@ -10,7 +10,7 @@
 //! [`PROTO_VERSION`].
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 
 pub mod auth;
 pub mod version;
@@ -182,15 +182,6 @@ impl Frame {
         out.extend_from_slice(&self.payload);
         out
     }
-}
-
-pub fn write_frame<W: Write>(w: &mut W, frame: &Frame) -> Result<(), ProtoError> {
-    if 1 + frame.payload.len() > MAX_FRAME {
-        return Err(ProtoError::BadLength(1 + frame.payload.len()));
-    }
-    w.write_all(&frame.encode())?;
-    w.flush()?;
-    Ok(())
 }
 
 pub fn read_frame<R: Read>(r: &mut R) -> Result<Frame, ProtoError> {

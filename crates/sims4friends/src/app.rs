@@ -140,7 +140,6 @@ impl App {
     pub fn doctor_ctx(&self, role: Role, mod_config: Option<ModConfig>) -> Ctx {
         Ctx {
             role,
-            host_game_version: None,
             embedded_mod: Some(MOD_ARCHIVE.to_vec()),
             mod_config,
             launcher_exe: Some(self.exe.clone()),

@@ -508,7 +508,7 @@ mod real_machine {
         println!("version   = {:?}", game_version(&i));
         println!("build     = {:?}", game_build(&i));
         println!("last run  = {:?}", last_run_game_version(&i));
-        println!("running   = {}", gameupdate::game_running());
+        println!("running   = {}", RealSystem.game_running());
         println!("saves     = {:?}", saves::list(&i).iter().map(|s| s.slot.clone()).collect::<Vec<_>>());
         for f in diagnose(&i, &Ctx::default()) {
             println!("[{:?}] {} – {}", f.severity, f.id, f.text);

@@ -24,9 +24,7 @@ fn fix(fx: &Fixture, ctx: &Ctx, id: &str) -> String {
 #[test]
 fn healthy_install_has_no_findings() {
     let fx = Fixture::steam("1.130.84.1020");
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("1.130.84.1020".into());
-    assert_eq!(ids(&diagnose(&fx.install(), &ctx)), Vec::<&str>::new());
+    assert_eq!(ids(&diagnose(&fx.install(), &fx.ctx())), Vec::<&str>::new());
     let fx = Fixture::ea("1.130.84.1020");
     assert_eq!(ids(&diagnose(&fx.install(), &fx.ctx())), Vec::<&str>::new());
 }
@@ -276,63 +274,26 @@ fn quarantine_refuses_foreign_paths_and_running_game() {
 }
 
 #[test]
-fn game_version_older_than_host_triggers_store_update() {
+fn the_game_update_goes_through_the_store() {
     let fx = Fixture::steam("1.129.10.1030");
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("1.130.84.1020".into());
-    let findings = diagnose(&fx.install(), &ctx);
-    assert_eq!(ids(&findings), vec!["game.version_mismatch"]);
-    assert_eq!(findings[0].severity, Severity::Blocker);
-    assert!(findings[0].text.contains("1.129.10.1030") && findings[0].text.contains("1.130.84.1020"));
-    let msg = fix(&fx, &ctx, "game.version_mismatch");
+    let msg = apply(&fx.install(), &Fix::UpdateGame, &fx.ctx()).unwrap();
     assert!(msg.contains("Steam"), "{msg}");
     assert_eq!(*fx.sys.urls.lock().unwrap(), vec!["steam://validate/1222670".to_string()]);
 
     // while the game runs the update is refused and nothing is started
     *fx.sys.running.lock().unwrap() = true;
-    let e = apply(&fx.install(), &Fix::UpdateGame, &ctx).unwrap_err();
+    let e = apply(&fx.install(), &Fix::UpdateGame, &fx.ctx()).unwrap_err();
     assert!(e.to_string().contains("still running"));
     assert_eq!(fx.sys.urls.lock().unwrap().len(), 1);
 }
 
 #[test]
-fn game_version_on_ea_uses_ea_app() {
-    let fx = Fixture::ea("1.129.10.1030");
-    *fx.sys.ea_app.lock().unwrap() = Some(fx.root().join("EALauncher.exe"));
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("1.130.84.1020".into());
-    let msg = fix(&fx, &ctx, "game.version_mismatch");
-    assert!(msg.contains("EA App"), "{msg}");
-    assert_eq!(fx.sys.spawned.lock().unwrap().len(), 1);
-    assert!(fx.sys.urls.lock().unwrap().is_empty());
-}
-
-#[test]
-fn game_newer_than_host_and_unknown_version() {
+fn an_unknown_game_version_is_a_warning() {
     let fx = Fixture::steam("1.131.0.1000");
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("1.130.84.1020".into());
-    let findings = diagnose(&fx.install(), &ctx);
-    assert_eq!(ids(&findings), vec!["game.newer_than_host"]);
-    assert!(findings[0].fix.is_none());
-    assert!(findings[0].text.contains("The host needs"));
-
     std::fs::remove_file(fx.game_dir.join("Game").join("Bin").join("Default.ini")).unwrap();
-    let findings = diagnose(&fx.install(), &ctx);
+    let findings = diagnose(&fx.install(), &fx.ctx());
     assert_eq!(ids(&findings), vec!["game.version_unknown"]);
     assert_eq!(findings[0].severity, Severity::Warn);
-}
-
-#[test]
-fn unknown_platform_mismatch_has_no_fix() {
-    let fx = Fixture::ea("1.0.0.0");
-    std::fs::remove_dir(fx.game_dir.join("__Installer")).unwrap();
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("1.1.0.0".into());
-    let findings = diagnose(&fx.install(), &ctx);
-    assert_eq!(ids(&findings), vec!["game.version_mismatch"]);
-    assert!(findings[0].fix.is_none());
-    assert!(apply(&fx.install(), &Fix::UpdateGame, &ctx).is_err());
 }
 
 #[test]
@@ -354,14 +315,6 @@ fn steam_pending_update_variants() {
 
     fx.set_acf(4, "27300000", "0");
     assert!(diagnose(&fx.install(), &ctx).is_empty());
-
-    // together with a version mismatch the store update is offered only once
-    fx.set_acf(4, "27241311", "27300000");
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("2.0.0.0".into());
-    let findings = diagnose(&fx.install(), &ctx);
-    assert_eq!(ids(&findings), vec!["game.version_mismatch", "steam.update_pending"]);
-    assert_eq!(findings.iter().filter(|f| f.fix == Some(Fix::UpdateGame)).count(), 1);
 }
 
 #[test]
@@ -373,11 +326,10 @@ fn running_game_is_info_when_nothing_else_is_wrong() {
     assert_eq!(findings[0].severity, Severity::Info);
     assert!(findings[0].fix.is_none());
 
-    // with a pending version mismatch it becomes a blocker
-    let mut ctx = fx.ctx();
-    ctx.host_game_version = Some("2.0.0.0".into());
-    let findings = diagnose(&fx.install(), &ctx);
-    assert_eq!(ids(&findings), vec!["game.version_mismatch", "game.running"]);
+    // with a pending game update it becomes a blocker
+    fx.set_acf(4, "27241311", "27300000");
+    let findings = diagnose(&fx.install(), &fx.ctx());
+    assert_eq!(ids(&findings), vec!["steam.update_pending", "game.running"]);
     assert_eq!(findings[1].severity, Severity::Blocker);
 }
 
@@ -514,7 +466,7 @@ fn everything_wrong_at_once_can_be_fixed_in_one_pass() {
     *fx.sys.firewall.lock().unwrap() = FirewallRule::Absent;
     let mut ctx = fx.ctx();
     ctx.role = Role::Client;
-    ctx.host_game_version = Some("1.130.84.1020".into());
+    fx.set_acf(4, "27241311", "27300000");
     ctx.embedded_mod = Some(b"script".to_vec());
     ctx.tunnel_interfaces = vec!["wg0".into()];
 
@@ -527,7 +479,7 @@ fn everything_wrong_at_once_can_be_fixed_in_one_pass() {
             "options.mods_disabled",
             "mods.folder_missing",
             "sims4friends_mod.missing",
-            "game.version_mismatch",
+            "steam.update_pending",
             "cache.stale",
             "firewall.rule_missing",
             "launcher.leftovers",
@@ -542,8 +494,8 @@ fn everything_wrong_at_once_can_be_fixed_in_one_pass() {
         }
     }
     // what remains needs the store (simulated here) or the user's consent
-    assert_eq!(ids(&diagnose(&i, &ctx)), vec!["game.version_mismatch", "firewall.rule_missing", "net.tunnel"]);
-    fx.set_game_version("1.130.84.1020");
+    assert_eq!(ids(&diagnose(&i, &ctx)), vec!["steam.update_pending", "firewall.rule_missing", "net.tunnel"]);
+    fx.set_acf(4, "27300000", "27300000");
     *fx.sys.firewall.lock().unwrap() = FirewallRule::Present;
     assert_eq!(ids(&diagnose(&i, &ctx)), vec!["net.tunnel"]);
 }

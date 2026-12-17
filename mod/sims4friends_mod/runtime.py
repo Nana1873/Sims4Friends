@@ -11,6 +11,7 @@ Roles (from the launcher's Session message):
            play the host's stream into the local client, forward commands
 """
 import collections
+import contextlib
 import os
 import queue
 import time
@@ -42,6 +43,8 @@ SLOW_TICK = 0.5             # seconds the mod itself may take in one tick before
 # HEARTBEAT, SET_GAME_TIME, FOCUS_CAMERA. Everything else of the own world is
 # held back while the host's world comes in.
 EARLY_PASS_OPS = frozenset((523, 86, 186))
+# Seconds after the host's world was in before a stuck loading screen gets the
+# own game's changes.
 EARLY_STUCK = 15
 # What the own game says about its household after the host's world was put in
 # (it makes that only when the sims hit their marks): panels and badges, no
@@ -51,12 +54,12 @@ EARLY_STUCK = 15
 # milestones 283, goals 138/146, aspirations 137/1266, buffs 133, whims 99,
 # hovertips 277, phone badge 1215, ui metadata 57 (heartbeat 523 went
 # through already).
+LATE_SHOW_OPS = frozenset((172, 181, 211, 121, 88, 283, 138, 146, 137, 1266, 133, 99, 277, 1215, 57))
 OBJECT_CREATE, OBJECT_DELETE = 41, 1       # DistributorOps operation types
 BUY_WATCH_OPS = {41: "new", 1: "gone", 3: "place", 80: "reset"}     # logged while the own buy mode is open
 STOCK_PART = 1024 * 1024     # so much saved data in one "stock" message (a frame holds 8 MB)
 MAX_STOCK_DATA = 48 * 1024   # saved data (base64) of one object a player may send; a command holds 64 kB
 BUY_TOUCH_SECONDS = 10.0     # two players at one object within this: logged at the host
-LATE_SHOW_OPS = frozenset((172, 181, 211, 121, 88, 283, 138, 146, 137, 1266, 133, 99, 277, 1215, 57))            # seconds after the host's world was in before a stuck loading screen gets the own game's changes
 COPY_WAIT = 120             # seconds a player's loading screen waits for the host's world after a travel
 BEHIND_WARN = 2.0           # seconds a player may be behind or hear nothing from the host
 SLOW_PING = 500             # milliseconds of a round trip that are logged as a warning
@@ -121,7 +124,7 @@ class Runtime(object):
         """Registers the handlers that are needed in every role."""
         self.hooks.set_handler("tick", self.on_tick)
         self.hooks.set_handler("world_ready", self.on_world_ready)
-        self.hooks.set_handler("world_lost", self.on_world_lost)
+        self.hooks.set_handler("world_lost", self._world_lost)
         self._apply_role_handlers()
 
     def _apply_role_handlers(self):
@@ -188,7 +191,7 @@ class Runtime(object):
     def _tick(self):
         self._watch_saving()
         self.hooks.ensure_command_hook()
-        self._drain()
+        self.drain()
         self._watch_zone()
         self._load_household()
         if self.world_ready and not self.world_ran and not self.client.active and self.hooks.clock_running():
@@ -255,10 +258,6 @@ class Runtime(object):
             self.notify(self._notices.popleft())
         self._send_mod_state()       # ... then its launcher learns it is in the world
 
-    def on_world_lost(self, zone=None):
-        """Teardown hook: the zone is about to be left (travel, main menu, quit)."""
-        self._world_lost()
-
     def _scan_commands(self):
         # Only with a session (the idle role must not cost anything), and
         # then right away rather than on the first click: one pass over all
@@ -295,9 +294,6 @@ class Runtime(object):
 
     def drain(self):
         """Handles what the launcher sent (also from inside a loading screen)."""
-        self._drain()
-
-    def _drain(self):
         deadline = self.budget_clock() + DRAIN_BUDGET
         inbound = self.link.inbound
         for _ in range(DRAIN_MAX_ITEMS):
@@ -408,7 +404,8 @@ class Runtime(object):
         if self.world_ready and not self._zone_alive():
             self._world_lost()
 
-    def _world_lost(self):
+    def _world_lost(self, zone=None):
+        """Also the teardown hook: the zone is about to be left (travel, main menu, quit)."""
         if not self.world_ready:
             return
         self.world_ready = False
@@ -762,7 +759,6 @@ class HostCtl(object):
         self.touched = False         # the world changed since it was loaded (besides the clock)
         self.diag_left = 3000
         self.diag_ops = {}
-        self.cmd_seq = {}
         self.open_windows = collections.OrderedDict()    # dialog id -> OpenWindow
         self.only_for = None           # player who alone gets what is sent right now
         self.buy_touch = {}            # object -> (player, time) of the last buy mode step on it
@@ -776,11 +772,6 @@ class HostCtl(object):
         self.host_sim = None         # the host player's sim when the travel started, made active again on arrival
         self.travel = None           # zone the host's game travels to, until it is loaded
         self.own_menu_asked = None   # clock() of the host player's own click for a menu
-
-    @property
-    def sim_ran(self):
-        """The host's clock ran since the world was loaded."""
-        return self.rt.world_ran
 
     @property
     def dirty(self):
@@ -1138,6 +1129,19 @@ class HostCtl(object):
         else:
             log.info("Comparison with %s: same (%s)" % (peer.name, ", ".join(sorted(mine)) or "nothing readable"))
 
+    @contextlib.contextmanager
+    def _only_to(self, peer, name):
+        """While this is open, what the game sends goes to `peer` alone."""
+        self._flush_output(name)
+        self.flush()
+        self.only_for = peer
+        try:
+            yield
+            self.rt.hooks.flush_output()
+        finally:
+            self.only_for = None
+            self.flush()
+
     def _copy(self, peer, view):
         """A player who travelled loaded the new lot from its own state: other
         objects, sims elsewhere in other outfits, the money from the start.
@@ -1150,17 +1154,11 @@ class HostCtl(object):
         result = None
         began = self.rt.clock()
         if theirs:
-            self._flush_output("copy")
-            self.flush()
-            self.only_for = peer
             try:
-                result = self.rt.hooks.copy_world(theirs)
-                self.rt.hooks.flush_output()
+                with self._only_to(peer, "copy"):
+                    result = self.rt.hooks.copy_world(theirs)
             except Exception:
                 log.exception("Host: world could not be sent to %s" % peer.name)
-            finally:
-                self.only_for = None
-                self.flush()
         if result is not None:
             removed, created = result
             log.info("Host: world sent to %s in %d ms: %d objects removed, %d created, money" % (
@@ -1179,17 +1177,11 @@ class HostCtl(object):
 
     def _resend_interface(self, peer):
         """Replaces what the player's game still shows from loading on its own."""
-        self._flush_output("interface")
-        self.flush()
-        self.only_for = peer
         try:
-            self.rt.hooks.resend_interface()
-            self.rt.hooks.flush_output()
+            with self._only_to(peer, "interface"):
+                self.rt.hooks.resend_interface()
         except Exception:
             log.exception("Host: queues and Sim bar for %s could not be sent" % peer.name)
-        finally:
-            self.only_for = None
-            self.flush()
 
     # ---------------- sims
 
@@ -1263,6 +1255,39 @@ class HostCtl(object):
         # The player logs the round trip; after the flush, so it comes behind what the command sent.
         self.rt.send_control(peer.id, "done", seq=seq, result=result, ms=millis)
 
+    def _not_now(self, peer):
+        """Why nothing can be done for this player at the moment, or None."""
+        if peer.identity.sim_id is None:
+            self.rt.stats["commands_dropped"] += 1
+            return wire.NO_SIM
+        if not self.dirty and self.waiting_for():
+            # Still waiting for players in an untouched world: a command run
+            # now would be missing for everybody who is not ready yet.
+            self.rt.stats["commands_dropped"] += 1
+            self.rt.stats["commands_held"] += 1
+            return wire.HOST_WAITS
+        return None
+
+    @contextlib.contextmanager
+    def _acting(self, peer, name):
+        """While this is open, what the game sends counts as caused by `peer`
+        (command `name`), so that replies and windows find their way."""
+        # What the game queued earlier in this tick belongs to the host player
+        # or to everybody: send it before the swap ...
+        self._flush_output(name)
+        self._touch("command '%s' of %s" % (name, peer.name))
+        self.own_sim = self.rt.hooks.active_sim_id()
+        self.remote_peer = peer
+        self.remote_command = name
+        try:
+            yield
+        finally:
+            try:
+                # ... and what was queued meanwhile while the player is still known.
+                self._flush_output(name)
+            finally:
+                self.remote_peer = None
+
     def _on_command(self, peer, name, args):
         """Runs a player's command; returns why not, or None."""
         peer_id = peer.id
@@ -1305,19 +1330,13 @@ class HostCtl(object):
             if self.rt.throttle.ok(("unknown", name)):
                 log.warn("Host: unknown command '%s' of %s" % (name, peer.name))
             return wire.UNKNOWN
-        if peer.identity.sim_id is None:
-            self.rt.stats["commands_dropped"] += 1
-            return wire.NO_SIM
-        if not self.dirty and self.waiting_for():
-            # Still waiting for players in an untouched world: a command run
-            # now would be missing for everybody who is not ready yet.
-            self.rt.stats["commands_dropped"] += 1
-            self.rt.stats["commands_held"] += 1
-            if not peer.hold_told:
-                peer.hold_told = True
-                self.rt.send_control(peer.id, "note", text=lang.wire(
-                    "The host is still waiting for players. What you do only counts once everybody is ready."))
-            return wire.HOST_WAITS
+        refused = self._not_now(peer)
+        if refused == wire.HOST_WAITS and not peer.hold_told:
+            peer.hold_told = True
+            self.rt.send_control(peer.id, "note", text=lang.wire(
+                "The host is still waiting for players. What you do only counts once everybody is ready."))
+        if refused is not None:
+            return refused
         dialog_id = windows.answered_dialog(name, args)
         if dialog_id is not None:
             window = self.open_windows.get(dialog_id)
@@ -1331,35 +1350,22 @@ class HostCtl(object):
             self.rt.stats["commands_dropped"] += 1
             log.info("Host: '%s' of %s dropped (somebody else's window or answered already)" % (name, peer.name))
             return wire.OTHERS_WINDOW
-        # What the game queued earlier in this tick belongs to the host player
-        # or to everybody: send it before the swap ...
-        self._flush_output(name)
-        self._touch("command '%s' of %s" % (name, peer.name))
-        if is_order(name):
-            self.last_used[peer.identity.sim_id] = peer.id
         log.info("Host: command of %s (Sim %s): %s" % (
             peer.name, peer.identity.sim_id, command_text(name, args if dropped is None else place)))
-        self.own_sim = self.rt.hooks.active_sim_id()
-        self.remote_peer = peer
-        self.remote_command = name
         result = None
         try:
-            self.rt.hooks.run_as_peer(peer.identity, closure, args)
-            self.rt.stats["commands_run"] += 1
-            if form is not None:
-                self._forget_answered(form)
+            with self._acting(peer, name):
+                if is_order(name):
+                    self.last_used[peer.identity.sim_id] = peer.id
+                self.rt.hooks.run_as_peer(peer.identity, closure, args)
+                self.rt.stats["commands_run"] += 1
+                if form is not None:
+                    self._forget_answered(form)
         except Exception:
             # The game's own closure reports errors itself; this is for ours.
             result = wire.FAILED
             if self.rt.throttle.ok(("cmdfail", name)):
                 log.exception("Host: command '%s' of %s failed" % (name, peer.name))
-        finally:
-            try:
-                # ... and what this command queued while the player is still
-                # known, so that replies and windows find their way.
-                self._flush_output(name)
-            finally:
-                self.remote_peer = None
         if dropped is not None or name.startswith("live_drag."):
             log.info("Host: %s drags now: %s" % (peer.name, self.rt.hooks.describe_drag(peer.identity)))
         if dropped is not None and self.rt.hooks.is_dragging(peer.identity, place[0]):
@@ -1397,24 +1403,17 @@ class HostCtl(object):
             self.rt.stats["commands_dropped"] += 1
             log.warn("Host: buy mode of %s unreadable (%s)" % (peer.name, exc))
             return wire.UNREADABLE
-        if peer.identity.sim_id is None:
-            self.rt.stats["commands_dropped"] += 1
-            return wire.NO_SIM
-        if not self.dirty and self.waiting_for():
-            self.rt.stats["commands_dropped"] += 1
-            return wire.HOST_WAITS
-        self._flush_output(wire.BUY_COMMAND)
-        self._touch("buy mode of %s" % peer.name)
+        refused = self._not_now(peer)
+        if refused is not None:
+            return refused
         self._note_buy_touch(peer, steps)
-        self.remote_peer = peer.id
-        self.remote_command = wire.BUY_COMMAND
-        did = []
         buy = self.rt.hooks.buy_closure(steps)
         result = None
         try:
-            self.rt.hooks.run_as_peer(peer.identity, lambda *a, **k: did.append(buy()), ())
-            self.rt.stats["commands_run"] += 1
-            log.info("Host: buy mode of %s: %s" % (peer.name, did[0] if did else "nothing"))
+            with self._acting(peer, wire.BUY_COMMAND):
+                did = self.rt.hooks.run_as_peer(peer.identity, lambda _session_id=None: buy(), ())
+                self.rt.stats["commands_run"] += 1
+                log.info("Host: buy mode of %s: %s" % (peer.name, did))
         except self.rt.hooks.BuyRefused as exc:
             # What came before stays done; the player's own world keeps the rest.
             result = wire.REFUSED + str(exc)
@@ -1422,11 +1421,6 @@ class HostCtl(object):
         except Exception:
             result = wire.FAILED
             log.exception("Host: buy mode of %s failed (%s)" % (peer.name, steps))
-        finally:
-            try:
-                self._flush_output(wire.BUY_COMMAND)
-            finally:
-                self.remote_peer = None
         self.flush()
         return result
 
@@ -1834,8 +1828,6 @@ class HostCtl(object):
             log.error("Host: gap in the data stream to %s: %s" % (peer.name, why))
 
     def tick(self):
-        if self.rt.world_ready and self.routing():
-            self._controllers()          # the host player may have selected another sim
         self.flush()
         if self.made_now or self.gone_now:
             self._tell_objects()

@@ -1,10 +1,9 @@
 """Everything that touches the game's own Python modules lives here.
 
-Nothing in this file has been run inside the game. Names and call orders
-marked VERIFIED were read from the game's bytecode (docs/GAME_API.md);
-everything marked ASSUMED is a guess about native or runtime behaviour and
-is kept in one small function each, so it can be corrected in one place
-after in-game testing.
+Names and call orders marked VERIFIED were read from the game's bytecode
+(docs/GAME_API.md), SEEN IN THE GAME was watched in a running game; everything
+marked ASSUMED is a guess about native or runtime behaviour and is kept in one
+small function each, so it can be corrected in one place.
 
 Hook wrappers keep their state in a dict parked on `sys`, not in module
 globals: a reload of this module therefore neither loses the originals nor
@@ -462,7 +461,7 @@ def is_dragging(identity, obj_id):
 def describe_drag(identity):
     """Diagnosis: the objects a player is dragging right now."""
     if identity.drag is None:
-        return "nichts"
+        return "nothing"
     return ", ".join("%s %s" % (obj.id, type(obj).__name__) for obj in identity.drag[0]) or "nothing"
 
 
@@ -1410,9 +1409,6 @@ def _make_console_command(st, name):
     return sims4friends_command
 
 
-# Diagnosis (16.12.): what the game's own buy mode calls in Python. The native
-# part calls these c_api_* functions; whether it looks them up on the module at
-# each call (then these wrappers see them) is what a run shows.
 # ---------------------------------------------------------------- buy mode
 
 # VERIFIED (16.12., trace in the game, host and player alike): in buy mode the

@@ -4,7 +4,7 @@
 //! the EA app to do their job and then polls `Default.ini` / the Steam manifest.
 
 use crate::steam::{self, Manifest};
-use crate::sys::{RealSystem, System};
+use crate::sys::System;
 use crate::{game_version, Install, Platform};
 use anyhow::{anyhow, bail, Result};
 use sims4friends_lang::t;
@@ -13,7 +13,7 @@ use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-/// Default pause between two polls in [`wait_for`].
+/// Pause between two polls of an [`UpdateWatch`].
 pub const POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 /// The URL handed to Steam. Steam has no documented "update now" URL; the
@@ -24,7 +24,7 @@ pub fn steam_update_url(appid: u32) -> String {
     format!("steam://validate/{appid}")
 }
 
-/// Snapshot passed to the `tick` callback of [`wait_for`].
+/// What one look of an [`UpdateWatch`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateState {
     pub elapsed: Duration,
@@ -71,17 +71,8 @@ impl UpdateState {
     }
 }
 
-/// Asks the store to update the game, using the real machine. Refuses while the
-/// game is running (the store cannot update a running game).
-pub fn trigger(i: &Install) -> Result<String> {
-    let sys = RealSystem;
-    if sys.game_running() {
-        bail!("{}", t!("The Sims 4 is still running. Please quit the game, then the update can start."));
-    }
-    trigger_with(i, &sys)
-}
-
-/// Like [`trigger`], with an injectable [`System`] and without the running-game check.
+/// Asks the store to update the game. The caller makes sure the game is not
+/// running (the store cannot update a running game).
 pub fn trigger_with(i: &Install, sys: &dyn System) -> Result<String> {
     match &i.platform {
         Platform::Steam { appid, .. } => {
@@ -209,51 +200,6 @@ impl UpdateWatch {
     }
 }
 
-/// Polls until the installed game version is at least `want` and the store
-/// has finished (see [`UpdateWatch::poll`]). Returns the installed version.
-/// `tick` is called after every poll, including the final one.
-pub fn wait_for(i: &Install, want: &str, timeout: Duration, tick: &mut dyn FnMut(&UpdateState)) -> Result<String> {
-    wait_for_with(i, want, timeout, POLL_INTERVAL, &RealSystem, tick)
-}
-
-/// [`wait_for`] with an injectable poll interval and [`System`].
-pub fn wait_for_with(
-    i: &Install,
-    want: &str,
-    timeout: Duration,
-    interval: Duration,
-    sys: &dyn System,
-    tick: &mut dyn FnMut(&UpdateState),
-) -> Result<String> {
-    let mut watch = UpdateWatch::new(want);
-    loop {
-        let state = watch.poll(i, sys);
-        tick(&state);
-        if state.done {
-            return Ok(state.game_version.unwrap_or_default());
-        }
-        let elapsed = state.elapsed;
-        if elapsed >= timeout {
-            bail!(
-                "{}",
-                t!(
-                    "The game update did not finish within {secs} s (installed: {have}, needed: {want}). \
-                     Please check in Steam or the EA App whether the update is running, then connect again.",
-                    secs = elapsed.as_secs(),
-                    have = state.game_version.clone().unwrap_or_else(|| t!("unknown")),
-                    want
-                )
-            );
-        }
-        std::thread::sleep(interval.min(timeout - elapsed));
-    }
-}
-
-/// `true` if a Sims 4 process is running on this machine. Read-only, kills nothing.
-pub fn game_running() -> bool {
-    RealSystem.game_running()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,76 +247,40 @@ mod tests {
     }
 
     #[test]
-    fn wait_returns_immediately_when_up_to_date() {
+    fn an_up_to_date_game_is_done_at_once() {
         let fx = Fixture::steam("1.130.84.1020");
-        let mut ticks = 0;
-        let v = wait_for_with(&fx.install(), "1.130.84.1020", Duration::from_secs(5), Duration::from_millis(1), fx.sys.as_ref(), &mut |s| {
-            ticks += 1;
-            assert!(s.done);
-            assert!(s.text().contains("finished"));
-        })
-        .unwrap();
-        assert_eq!(v, "1.130.84.1020");
-        assert_eq!(ticks, 1);
+        let s = UpdateWatch::new("1.130.84.1020").poll(&fx.install(), fx.sys.as_ref());
+        assert!(s.done && s.text().contains("finished"), "{s:?}");
+        assert_eq!(s.game_version.as_deref(), Some("1.130.84.1020"));
+        // A newer version than wanted will do as well.
+        let fx = Fixture::ea("1.131.0.1000");
+        assert!(UpdateWatch::new("1.130.84.1020").poll(&fx.install(), fx.sys.as_ref()).done);
     }
 
     #[test]
-    fn wait_follows_steam_update_through_its_phases() {
+    fn a_steam_update_is_followed_through_its_phases() {
         let fx = Fixture::steam("1.129.0.1000");
         let i = fx.install();
-        let mut ticks = 0;
-        let mut texts = Vec::new();
-        let v = wait_for_with(&i, "1.130.84.1020", Duration::from_secs(30), Duration::from_millis(1), fx.sys.as_ref(), &mut |s| {
-            ticks += 1;
-            texts.push(s.text());
-            match ticks {
-                1 => {
-                    assert!(!s.done);
-                    fx.set_acf(1026, "27241311", "27300000"); // Steam starts updating
-                }
-                2 => {
-                    assert!(s.steam.as_ref().unwrap().update_pending());
-                    // files are already new, but Steam is still committing
-                    fx.set_game_version("1.130.84.1020");
-                }
-                3 => {
-                    assert!(!s.done, "must wait for the manifest to settle");
-                    fx.set_acf(4, "27300000", "27300000");
-                }
-                4 => {
-                    // Finished for the first time: confirmed by one more look.
-                    assert!(!s.done && s.settling, "one calm poll is not enough after an update");
-                    assert!(s.text().contains("finished writing"), "{}", s.text());
-                }
-                _ => assert!(s.done),
-            }
-        })
-        .unwrap();
-        assert_eq!(v, "1.130.84.1020");
-        assert_eq!(ticks, 5);
-        assert!(texts[0].contains("not report an update yet"), "{}", texts[0]);
-        assert!(texts[1].contains("download 25 %"), "{}", texts[1]);
-    }
-
-    #[test]
-    fn wait_accepts_newer_version_on_ea() {
-        let fx = Fixture::ea("1.131.0.1000");
-        let v = wait_for_with(&fx.install(), "1.130.84.1020", Duration::from_secs(1), Duration::from_millis(1), fx.sys.as_ref(), &mut |_| {}).unwrap();
-        assert_eq!(v, "1.131.0.1000");
-    }
-
-    #[test]
-    fn wait_times_out_with_a_clear_error() {
-        let fx = Fixture::steam("1.129.0.1000");
+        let mut watch = UpdateWatch::new("1.130.84.1020");
         *fx.sys.running.lock().unwrap() = true;
-        let mut last = String::new();
-        let err = wait_for_with(&fx.install(), "1.130.84.1020", Duration::from_millis(20), Duration::from_millis(5), fx.sys.as_ref(), &mut |s| {
-            last = s.text();
-        })
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("did not finish"), "{err}");
-        assert!(last.contains("please quit it"), "{last}");
+        let s = watch.poll(&i, fx.sys.as_ref());
+        assert!(!s.done && s.text().contains("not report an update yet"), "{}", s.text());
+        assert!(s.text().contains("please quit it"), "{}", s.text());
+        *fx.sys.running.lock().unwrap() = false;
+
+        fx.set_acf(1026, "27241311", "27300000"); // Steam starts updating
+        let s = watch.poll(&i, fx.sys.as_ref());
+        assert!(s.steam.as_ref().unwrap().update_pending());
+        assert!(s.text().contains("download 25 %"), "{}", s.text());
+
+        fx.set_game_version("1.130.84.1020"); // files are already new, but Steam is still committing
+        assert!(!watch.poll(&i, fx.sys.as_ref()).done, "must wait for the manifest to settle");
+
+        fx.set_acf(4, "27300000", "27300000"); // finished for the first time: confirmed by one more look
+        let s = watch.poll(&i, fx.sys.as_ref());
+        assert!(!s.done && s.settling, "one calm poll is not enough after an update");
+        assert!(s.text().contains("finished writing"), "{}", s.text());
+        assert!(watch.poll(&i, fx.sys.as_ref()).done);
     }
 
     /// Steam rewrites the manifest during an update: a missing, empty or

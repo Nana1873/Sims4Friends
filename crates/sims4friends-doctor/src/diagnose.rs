@@ -119,8 +119,6 @@ impl Fix {
 pub struct Ctx {
     /// Role this launcher is about to play (affects severities only).
     pub role: Role,
-    /// The host's game version, once known (client side).
-    pub host_game_version: Option<String>,
     /// The `.ts4script` embedded in the launcher. `None` skips the mod checks.
     pub embedded_mod: Option<Vec<u8>>,
     /// Config to write next to the mod when installing. `None` keeps an existing
@@ -140,7 +138,6 @@ impl Default for Ctx {
     fn default() -> Self {
         Ctx {
             role: Role::Idle,
-            host_game_version: None,
             embedded_mod: None,
             mod_config: None,
             launcher_exe: None,
@@ -155,7 +152,6 @@ impl std::fmt::Debug for Ctx {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Ctx")
             .field("role", &self.role)
-            .field("host_game_version", &self.host_game_version)
             .field("embedded_mod_len", &self.embedded_mod.as_ref().map(|m| m.len()))
             .field("launcher_exe", &self.launcher_exe)
             .field("tunnel_interfaces", &self.tunnel_interfaces)
@@ -642,8 +638,8 @@ pub fn diagnose(i: &Install, ctx: &Ctx) -> Vec<Finding> {
 
     // --- game version
     let local_version = game_version(i);
-    match (&local_version, &ctx.host_game_version) {
-        (None, _) => out.push(Finding {
+    if local_version.is_none() {
+        out.push(Finding {
             id: "game.version_unknown",
             severity: Severity::Warn,
             text: t!(
@@ -651,27 +647,7 @@ pub fn diagnose(i: &Install, ctx: &Ctx) -> Vec<Finding> {
                 path = i.game_dir.join("Game").join("Bin").join("Default.ini").display()
             ),
             fix: None,
-        }),
-        (Some(local), Some(host)) if !host.trim().is_empty() => match cmp_versions(local, host) {
-            Ordering::Less => out.push(Finding {
-                id: "game.version_mismatch",
-                severity: Severity::Blocker,
-                text: t!("Your game has version {local}, the host has {host}. Your game needs to be updated.", local, host),
-                fix: if i.platform == Platform::Unknown { None } else { Some(Fix::UpdateGame) },
-            }),
-            Ordering::Greater => out.push(Finding {
-                id: "game.newer_than_host",
-                severity: Severity::Blocker,
-                text: t!(
-                    "Your game has version {local}, the host has the older version {host}. The host needs to update their game.",
-                    local,
-                    host
-                ),
-                fix: None,
-            }),
-            Ordering::Equal => {}
-        },
-        _ => {}
+        });
     }
 
     // --- Steam: pending / incomplete update
@@ -690,8 +666,7 @@ pub fn diagnose(i: &Install, ctx: &Ctx) -> Vec<Finding> {
                     id: "steam.update_pending",
                     severity: Severity::Warn,
                     text: t!("{detail} The game can only start once Steam has finished.", detail),
-                    // Offer the store update only once per diagnosis.
-                    fix: if out.iter().any(|f| f.fix == Some(Fix::UpdateGame)) { None } else { Some(Fix::UpdateGame) },
+                    fix: Some(Fix::UpdateGame),
                 });
             }
         }
@@ -724,7 +699,6 @@ pub fn diagnose(i: &Install, ctx: &Ctx) -> Vec<Finding> {
                     || f.id.starts_with("sims4friends_mod.")
                     || f.id.starts_with("conflict.")
                     || f.id.starts_with("mods.")
-                    || f.id == "game.version_mismatch"
                     || f.id == "steam.update_pending")
         });
         if hindered {

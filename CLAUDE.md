@@ -50,6 +50,16 @@ Multiplayer for The Sims 4 on the LAN only, also over WireGuard: 1 host, up to 8
 - No names, personal paths, addresses or saves in the repository. Those belong in `CLAUDE.local.md` and
   `tools/gametest/local.env` (both not in the repository).
 
+## Keep it simple
+
+- Before adding a mechanism (hook, flag, message, state, helper), search for one that already does this job and extend it.
+  If a second copy would appear, merge the two in the same piece of work.
+- One fact has one owner. Do not add a flag for something that can be derived from existing state. If the same fields are
+  reset in more than one place, make it one function or one state.
+- A fix that adds an exception to an exception means the structure is wrong: change the structure, or say so first.
+- Diagnostics for a hunt are removed when the hunt is over.
+- Before finishing, read the whole diff once only for what can be deleted or merged.
+
 ## Testing in the real game
 
 Only with the consent of the PC's owner, and never while somebody is playing there. Never click purchase buttons in the

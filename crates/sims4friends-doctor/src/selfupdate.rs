@@ -11,7 +11,6 @@
 use crate::util::with_suffix;
 use anyhow::{anyhow, bail, Context, Result};
 use sims4friends_lang::t;
-use std::convert::Infallible;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -189,17 +188,6 @@ pub fn swap_and_spawn(
         bail!("{}", t!("Could not start the new version ({error}). {after}", error = e, after));
     }
     Ok(())
-}
-
-/// Replaces the running executable with `new_exe` (after checking its SHA-256),
-/// starts it with `args` and exits this process. Only returns on failure, in
-/// which case the old executable is back in place.
-pub fn replace_and_restart(new_exe: &Path, expect_sha256: &str, args: &[OsString]) -> Result<Infallible> {
-    let current = std::env::current_exe().context(t!("Could not find the path of the running program"))?;
-    swap_and_spawn(&current, new_exe, expect_sha256, args, &|exe, args| {
-        std::process::Command::new(exe).args(args).spawn().map(|_| ())
-    })?;
-    std::process::exit(0)
 }
 
 /// Repairs a self-update that was interrupted between its two renames: if

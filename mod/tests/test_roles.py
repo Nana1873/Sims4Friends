@@ -765,7 +765,7 @@ class HostTest(HostCase):
         fake.finish_loading()
         self.make_ready(1)
         fake.tick(3)                                              # the game runs unpaused
-        self.assertTrue(self.rt.host.sim_ran)
+        self.assertTrue(self.rt.world_ran)
         self.link.inbound.put(("frame", proto.KIND_PEER_EVENT,
                                b'{"change":"joined","peer":{"id":4,"name":"Emil"}}'))
         fake.tick()
@@ -1041,7 +1041,7 @@ class HostTest(HostCase):
         fake.game_send(VIEW, self.WORLD_CHANGE)
         self.assertEqual(self.batches(1), [(0, [(22, b"queue add"), (VIEW, self.WORLD_CHANGE)])])
         self.assertEqual(fake.game_clock.clock_speed, 0)           # the clock never ran
-        self.assertFalse(self.rt.host.sim_ran)
+        self.assertFalse(self.rt.world_ran)
         self.make_ready(2)
         assign = self.link.controls(2, "assign")[0][1]
         self.assertEqual((assign["accepted"], assign["dirty"]), (True, True))
@@ -1972,6 +1972,22 @@ class DragTest(HostCase):
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["funds", 72, 6], ["destroy", 501]]))
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["create", 501, 9501, 0, 1, 0], ["funds", -72, 3]]))
         self.assertEqual(self.fake.things[501].attributes, b"501:as it was")
+
+    def test_windows_during_a_players_buy_go_to_whom_they_concern(self):
+        """What the game shows while a player's buy runs must not cost anybody the objects in the same message."""
+        fake, notice = self.fake, 166
+        during = view_update([entry(1, 501, [op(3, b"moved")]), entry(0, 0, [op(notice, dialog(70))]),
+                              entry(0, 0, [op(notice, dialog(71, owner=100))])])
+        funds = sys.modules["build_buy"].c_api_modify_household_funds
+
+        def funds_and_window(*args):
+            fake.game_send(VIEW, during)
+            return funds(*args)
+        with mock.patch.object(sys.modules["build_buy"], "c_api_modify_household_funds", funds_and_window):
+            self.command(1, wire.BUY_COMMAND, wire.encode_buy([["funds", 72, 6]]))
+        seen = [[t for m, data in records if m == VIEW for t in pbwire.view_update_op_types(data)]
+                for records in self.everybody()]
+        self.assertEqual(seen, [[3, notice], [3, notice], [3], [3]])    # 70 at the buyer, 71 at the host
 
     def test_two_players_at_one_object_are_logged(self):
         number = [2.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0]
