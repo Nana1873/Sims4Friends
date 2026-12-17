@@ -434,6 +434,14 @@ codes 0 (`SUCCESS_CODE`) to -8. `sims4.utils.exception_protected` catches every 
 - [V] Creating a Sim (op 41) does not bring the host's outfit along; the player's client showed the one its game had
   chosen on loading. `sim_info.resend_outfits()` and `resend_current_outfit()` after that set it (seen in the game Dec
   16).
+- [V] Panels of a Sim: `Client.on_sim_added_to_skewer` fills them, but also starts careers, wants and aspirations again.
+  What only sends (seen in the game Dec 17): `inventory_component.get_item_update_ops_gen()` (`publish_inventory_items`
+  refuses a second time; the client has no "clear", so items sent twice from two games add up),
+  `relationship_tracker.send_relationship_info()`, `resend_trait_ids()`, `Buffs.on_sim_added_to_skewer()` (begins with
+  "clear all") and the mood on its own, `Buffs._publish_mood_update()` (`SIM_MOOD_UPDATE`, 136: without it the panel
+  says "fine"), `whim_tracker.send_goals_update()`, `career_tracker.resend_career_data()`,
+  `aspiration_tracker.on_zone_load()` (forgets what was sent, sends all). `SetWhimBucks` is in
+  `protocolbuffers.DistributorOps_pb2`.
 
 Accessors ([V], `services`): `current_zone()`, `client_manager()`, `sim_info_manager()`, `object_manager(zone_id=None)`,
 `household_manager()`, `game_clock_service()`, `time_service()`, `get_persistence_service()`, `ui_dialog_service()`.

@@ -28,4 +28,4 @@ sleep 8; shot reload-2
 echo "--- expected: “World ready” twice, in between “left the round. Loading anew” and the end of the round"
 grep -a "left the round\|Loading anew\|closed for everybody\|Start!\|started through Steam\|loading\|!" "$D" | cut -c1-200
 echo "World ready: $(( $(count "World ready (zone $HOME_ZONE") - n0 ))x"
-quit_game; taskkill //F //IM sims4friends.exe > /dev/null 2>&1
+quit_game; stop_launcher

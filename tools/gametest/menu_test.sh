@@ -33,6 +33,6 @@ I click 2472 46; sleep 3; I click 1280 992; sleep 3; I click 1424 775           
 wait_for "The game is closed for everybody and the newest save is handed out" 1 120
 echo "--- expected: the travel arrives without a reload; the main menu: “left the round”, then the end of the round"
 grep -a "left the round\|Loading anew\|closed for everybody\|Start!\|!" "$D" | cut -c1-200
-quit_game; taskkill //F //IM sims4friends.exe > /dev/null 2>&1
+quit_game; stop_launcher
 [ "$travel_reload" = 0 ] || { echo "WRONG: the travel made everybody load anew"; exit 1; }
 echo "main menu mid-round: all there"

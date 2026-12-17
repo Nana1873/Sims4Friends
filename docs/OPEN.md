@@ -17,7 +17,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Lobby, loading, playing, speed changed by players, saving | ✅ | ✅ | saving halts everybody for 1–5 s (5) |
 | Players drag items | ✅ | ✅ | |
 | Travelling together | ✅ | ✅ | |
-| Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods, inventory, relationships |
+| Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods and the panels |
 | Windows of the host do not stop the world (2) | ✅ | ❌ | |
 | Somebody quits and does not hold up the others (2) | ✅ | ❌ | |
 | Loading anew together in the middle of a round (2) | 🟡 | ❌ | only the host alone |
@@ -51,16 +51,17 @@ In this order. After a test also change the table above.
 
 1. **Sim and world after travelling: a complete copy behind the loading screen.**
    - Host: keeps its Sim; to a player who reports its list of objects it sends, to that player only: deletion of everything
-     that player's game shows, all of the host's objects anew, outfits of all Sims, money (746 objects in 140 ms).
+     that player's game shows, all of the host's objects anew, outfits of all Sims, the household's panels (inventory,
+     relationships, traits, buffs and mood, wishes, needs, skills, career, aspirations), money (746 objects in 140 ms).
    - Player: The loading screen waits for this copy (even if the host arrives 30 s later; after 120 s it goes on without).
      The copy is applied when the Sims take their places, then the loading screen goes away: no flicker, Sims at the host's
-     positions, the host's outfits and money. Inventory, relationships, traits etc. then come from the player's own game
-     (`LATE_SHOW_OPS`), routes and places do not.
+     positions, the host's outfits, money and panels. Of its own game the player then only sees what the host does not send
+     (`LATE_SHOW_OPS` without `HOST_PANEL_OPS`). Seen in the game (Dec 17): inventory and mood as at the host, also when it
+     arrives after 140 s; the other panels filled. Not looked at: the panels of aspirations and milestones, though the
+     host now sends them too. If the copy fails at the host (error in its log), the player has no panels until the next
+     trip.
    - Tools for this test after game updates: `tools/gametest/` (see the README there).
-   - Read in the code, not seen: the player's own game stands still during a round, so after a travel these panels may show
-     what was before the round (a thing a Sim picked up, a new friendship), until the host changes it again. The host's
-     game is right. Test it with something picked up before the travel; the host could send the panels with the copy.
-   - Open: real players (look at outfits from mods and the inventory and relationship panels). The host waits for a
+   - Open: real players (look at outfits from mods and the panels of the Sims). The host waits for a
      player until its launcher reports "in the world", i.e. after its loading screen; with simulated players (without a
      launcher) it already stops at "ready".
 2. **Host's windows, quitting and loading anew together:**
@@ -140,12 +141,8 @@ In this order. After a test also change the table above.
 
 ## Simplifying (review of Dec 17)
 
-To decide: a screen still up after 15 s (`LOAD_STUCK`, never seen) gets the player's own world over the host's, and nothing
-puts that right again. Keep or drop?
-
-Bugs found, not fixed yet:
-- Players who join through the console send no launcher log to the host (only `Window::write_log` collects it).
-- `tools/gametest/common.sh` ends every `sims4friends.exe` on the PC, not only its own.
+To decide: a screen still up after 15 s (`LOAD_STUCK`, never seen) gets the player's own world over the host's (its
+inventories on top of the host's), and nothing puts that right again. Keep or drop?
 
 ## After that, in this order
 

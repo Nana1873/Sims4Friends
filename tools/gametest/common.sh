@@ -9,6 +9,9 @@ count() { local c; c=$(grep -c "$1" "$L" 2>/dev/null); echo "${c:-0}"; }
 stop_tools() {   # only the test scripts' own python processes
     powershell -c "Get-CimInstance Win32_Process | ? {\$_.CommandLine -match 'gametest|replay_host' -and \$_.Name -like 'python*'} | % { Stop-Process -Id \$_.ProcessId -Force }"
 }
+stop_launcher() {   # only the one from this folder's dist/
+    powershell -c "Get-Process sims4friends -ErrorAction SilentlyContinue | ? { \$_.Path -eq '$(cygpath -w "$EXE")' } | Stop-Process -Force"; sleep 2
+}
 quit_game() {   # only at the end of a test: the game this test started
     if tasklist | grep -qi ts4_x64; then powershell -ExecutionPolicy Bypass -File "$HERE/quit.ps1"; sleep 20; fi
     if tasklist | grep -qi ts4_x64; then echo "The game is still running (main menu?): quit it by hand"; exit 1; fi
@@ -27,7 +30,7 @@ host_home() {
     sleep 7; echo lock >> "$WORK/cmd"; sleep 2; echo start >> "$WORK/cmd"
     local t=0; until [ "$(count "World ready (zone $HOME_ZONE")" -gt "$n0" ] || [ $t -gt 400 ]; do sleep 3; t=$((t+3)); done
     [ $t -gt 400 ] && { echo "home lot not loaded"; exit 1; }
-    sleep 5; taskkill //F //IM sims4friends.exe > /dev/null 2>&1; sleep 2
+    sleep 5; stop_launcher
 }
 shot() { powershell -ExecutionPolicy Bypass -File "$HERE/shot.ps1" "$1" "$WORK" > /dev/null 2>&1; }
 # At the start of a test: a running game may be somebody's; do not touch it.

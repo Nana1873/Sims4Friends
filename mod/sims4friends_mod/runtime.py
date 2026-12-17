@@ -60,6 +60,9 @@ LOAD_STUCK = "stuck"        # it did not go within EARLY_STUCK: the own game's c
 # hovertips 277, phone badge 1215, ui metadata 57 (heartbeat 523 went
 # through already).
 LATE_SHOW_OPS = frozenset((172, 181, 211, 121, 88, 283, 138, 146, 137, 1266, 133, 99, 277, 1215, 57))
+# Of these the host's world brings its own (gamehooks._send_panels): the own game
+# stood still during the round, what it says about them is from before.
+HOST_PANEL_OPS = frozenset((172, 121, 88, 133, 99, 137, 138, 1266, 283))
 OBJECT_CREATE, OBJECT_DELETE = 41, 1       # DistributorOps operation types
 BUY_WATCH_OPS = {41: "new", 1: "gone", 3: "place", 80: "reset"}     # logged while the own buy mode is open
 STOCK_PART = 1024 * 1024     # so much saved data in one "stock" message (a frame holds 8 MB)
@@ -2002,7 +2005,7 @@ class ClientCtl(object):
         self.travel_zone = None    # where the host's travel takes this game, until it is there
         self.loading = None        # phase of the loading screen after a travel (LOAD_*)
         self.loading_since = 0.0   # clock() when that phase began
-        self.held = []             # the own world's changes held back in the loading screen
+        self.held = []             # the own world's changes held back in the loading screen, until the host's are in
         self.copy_seq = None       # last stream number of the host's copy of the world
         self.accepted = False      # host confirmed and streams to us
         self.pause = None
@@ -2052,7 +2055,10 @@ class ClientCtl(object):
         self.travel_zone = None
         if self.loading is not None:
             self._set_loading(None)
-            self._send_held("after the host's world, only panels shown", LATE_SHOW_OPS)
+            held = self.held
+            self._send_held("after the host's world, only panels shown", LATE_SHOW_OPS - HOST_PANEL_OPS)
+            if self.copy_seq is None:
+                self.held = held        # no host yet: if this game goes on alone it needs them
             self._hold_clock()
             if self.sim_id is not None:
                 try:
@@ -2218,8 +2224,9 @@ class ClientCtl(object):
         if not self.active:
             return
         self.active = False
+        # Once the loading screen is gone, only the panels of then still count.
+        self._send_held("sent after all, it goes on locally", HOST_PANEL_OPS if self.loading is None else None)
         self._set_loading(None)
-        self._send_held("sent after all, it goes on locally")
         self._forget_stream()
         self._borrow(())
         if self.pause is not None:
@@ -2644,6 +2651,8 @@ class ClientCtl(object):
         elif kind == "copied":
             if self.active:
                 self.copy_seq = int(message.get("seq") or 0)
+                if self.loading is None:
+                    self.held = []          # it came after the loading screen had given up
         elif kind == "refused":
             self.rt.notify("The host does not let you play: %s", lang.Received(message.get("reason", "")))
             self.deactivate("refused by the host")

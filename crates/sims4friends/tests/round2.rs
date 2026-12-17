@@ -590,7 +590,7 @@ fn a_guessed_pack_stays_a_guess() {
     assert_eq!(fx.pack_cache().unwrap()["packs"], serde_json::json!(["EP01", "GP02"]));
 }
 
-/// What the player's mod writes during the game is found at the host.
+/// What the player's launcher and mod write during the game is found at the host.
 #[test]
 fn the_host_gets_the_players_logs() {
     let h = host_fixture(&noise(50_000, 1), &[]);
@@ -603,7 +603,10 @@ fn the_host_gets_the_players_logs() {
     write(&fx.mods().join("Sims4Friends").join("sims4friends_mod.log"), "World ready (zone 1)\n".as_bytes());
     let copy = h.root().join("sims4friends-log-from-Anna.txt");
     for _ in 0..100 {
-        if std::fs::read_to_string(&copy).is_ok_and(|t| t.contains("[Mod] World ready (zone 1)\n")) {
+        if std::fs::read_to_string(&copy).is_ok_and(|t| {
+            t.contains("[Mod] World ready (zone 1)\n")
+                && t.lines().any(|l| l.starts_with("[Launcher] ") && l.contains("Save taken over: Slot_5a000000.save"))
+        }) {
             return;
         }
         nap(100);

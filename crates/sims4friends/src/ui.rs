@@ -353,6 +353,7 @@ pub fn say(text: impl AsRef<str>) {
     if let Some(w) = WINDOW.get() {
         return w.line(text.as_ref());
     }
+    remember(&stamped(text.as_ref()));
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{}", text.as_ref());
     let _ = out.flush();
@@ -381,6 +382,7 @@ pub fn complain(text: impl AsRef<str>) {
     if in_window() {
         return alert(text);
     }
+    remember(&stamped(text.as_ref()));
     let mut out = std::io::stderr().lock();
     let _ = writeln!(out, "{}", text.as_ref());
     let _ = out.flush();

@@ -243,11 +243,14 @@ outfits, the old money. So behind its loading screen it gets a complete copy of 
    = 120 s). Its own game is muted during this time except for `EARLY_PASS_OPS` (heartbeat, time, camera), otherwise the
    loading screen never goes away.
 2. The host sends to it only (`only_for`, `gamehooks.copy_world`): deletion of all reported objects, all of the host's
-   objects anew (order as when a client connects), outfits of all Sims, money; then `copied` with the number of the last
-   packet. If the host is not there yet, it asks later with `hello req`, and the player reports again.
+   objects anew (order as when a client connects), outfits of all Sims, the panels of the household (`_send_panels`:
+   the player's own game stood still during the round and does not know what changed), money; then `copied` with the
+   number of the last packet. If the host is not there yet, it asks later with `hello req`, and the player reports again.
 3. Once everything up to this number has arrived, the waiting ends. It is applied at the end of the loading step
    (`copy_apply`, `LOAD_SHOWN`), then the loading screen goes away. What its own game sends after that until “World
-   ready” only gets through with inventory, relationships and the like (`LATE_SHOW_OPS`), not with places or routes. If
+   ready” only gets through as far as it fills panels the host does not send (`LATE_SHOW_OPS` without
+   `HOST_PANEL_OPS`), not with places or routes. If the host has not come by then, those
+   wait in `held` until its copy is there or the player goes on alone. If
    the screen is still up after `EARLY_STUCK` = 15 s, everything of its own game gets through until the world is ready
    (`LOAD_STUCK`).
 

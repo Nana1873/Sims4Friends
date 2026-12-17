@@ -2917,14 +2917,14 @@ class ClientTest(GameCase):
         sent = self.fake.sent
         self.assertIn((1, VIEW, b"copy"), sent)                      # the host's world is in before the screen goes
         self.assertLess(sent.index((1, VIEW, b"own")), sent.index((1, VIEW, b"copy")))   # own load state first
-        # after the marks the own game makes its panels: those are shown, a route is not
-        late = view_update([entry(1, 102, [op(172, b"inv"), op(35, b"route")])])
+        # after the marks the own game makes its panels: shown are those the host does not send, a route is not
+        late = view_update([entry(1, 102, [op(172, b"inv"), op(211, b"plumbbob"), op(35, b"route")])])
         self.fake.game_send(VIEW, late)
         self.assertNotIn((1, VIEW, late), self.fake.sent)
         self.assertTrue(self.logged("host's world played in"))
         self.fake.finish_loading()
         self.fake.tick()
-        self.assertIn((1, VIEW, view_update([entry(1, 102, [op(172, b"inv")])])), self.fake.sent)
+        self.assertIn((1, VIEW, view_update([entry(1, 102, [op(211, b"plumbbob")])])), self.fake.sent)   # not op 172
         self.assertEqual(len(self.link.controls(0, "ready")), 1)       # no second start
         self.assertEqual(self.fake.game_clock.clock_speed, 0)          # frozen like any player
         self.assertTrue(self.noted("You now control: Sim2 Test"))
@@ -2955,9 +2955,29 @@ class ClientTest(GameCase):
         self.assertIsNotNone(done)
         self.assertGreater(done, runtime.COPY_WAIT)
         self.assertTrue(self.logged("did not come within"))
+        panel = view_update([entry(1, 102, [op(172, b"inv")])])
+        self.fake.game_send(VIEW, view_update([entry(1, 102, [op(172, b"inv"), op(86, b"time"), op(35, b"route")])]))
         self.fake.finish_loading()
         self.fake.tick()
+        self.assertNotIn((1, VIEW, panel), self.fake.sent)             # the host may still come
         self.assertTrue(self.rt.client.active)                         # still waits for the host as before
+        return panel
+
+    def test_a_host_that_comes_after_the_loading_screen_brings_the_panels(self):
+        panel = self.test_the_loading_screen_gives_up_when_the_host_does_not_come()
+        self.link.control(0, "hello", save={"guid": 1234, "zone": 78}, req=True)
+        self.fake.tick()
+        self.host_copies()
+        self.fake.tick()
+        self.link.control(0, "bye")
+        self.fake.tick()
+        self.assertNotIn((1, VIEW, panel), self.fake.sent)             # the host's are shown
+
+    def test_the_own_panels_are_shown_when_the_host_never_comes(self):
+        panel = self.test_the_loading_screen_gives_up_when_the_host_does_not_come()
+        self.link.control(0, "bye")
+        self.fake.tick()
+        self.assertIn((1, VIEW, panel), self.fake.sent)                # and no time or route of back then
 
     def test_a_loading_screen_that_stays_up_gets_the_own_games_changes(self):
         self.arrive()

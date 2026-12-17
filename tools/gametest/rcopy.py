@@ -13,7 +13,9 @@ def records(path):
     while i<len(d):
         l=struct.unpack("<I",d[i:i+4])[0]; out.append(d[i+4:i+4+l]); i+=4+l
     return out
-caps=records(COPY); copy=[b for b in caps if sum(1 for o,e in p.view_update_operations(b) if p.operation_type(o)==41)>100][0]
+def has(b,kind): return sum(1 for o,e in p.view_update_operations(b) if p.operation_type(o)==kind)
+caps=records(COPY); first=[i for i,b in enumerate(caps) if has(b,41)>100][0]
+copy=caps[first:[i for i,b in enumerate(caps) if i>=first and has(b,71)][0]+1]    # the money (71) comes last in a copy
 def deletes(ids):
     out=b""
     for i in ids:
@@ -43,7 +45,7 @@ class R(rh.ReplayHost):
         vid=gamehooks.ids().view_update
         self._send(proto.CH_STREAM, wire.encode_batch(self.seq,[(vid,deletes(ids))])); self.seq+=1
         if not os.environ.get("ONLYDEL"):
-            self._send(proto.CH_STREAM, wire.encode_batch(self.seq,[(vid,copy)])); self.seq+=1
+            self._send(proto.CH_STREAM, wire.encode_batch(self.seq,[(vid,b) for b in copy])); self.seq+=1
         self._control("copied",seq=self.seq-1)
-        self.log("copy sent: %d removed, %d bytes, copied %d"%(len(ids),len(copy),self.seq-1))
+        self.log("copy sent: %d removed, %d bytes, copied %d"%(len(ids),sum(map(len,copy)),self.seq-1))
 r=R(rec,token,port=port,speed=float(sys.argv[4]),log=rh.Log(sys.argv[5],echo=False)); r.run()
