@@ -39,7 +39,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
 | Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
 | Lobby: mods the game could not load (8) | ✅ | ❌ | |
-| Launcher: update from GitHub | 🟡 | ❌ | with a test server on this PC; not with two real releases |
+| Launcher: update from GitHub | ✅ | ❌ | from the real 0.5.2 to 0.6.0 on one PC (Dec 17) |
 | Launcher: update from the host, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
 | Windows 10 | ❌ | ✅ | a player with the LTSC edition |
 | Linux | ❌ | ❌ | |
