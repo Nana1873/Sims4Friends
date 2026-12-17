@@ -3162,6 +3162,76 @@ class ModStateTest(GameCase):
         self.assertTrue(self.link.mod_states()[-1]["in_world"])
 
 
+class GameLogTest(GameCase):
+    """sims4friends.gamelog: the game's empty Logger.warn/error write into our log."""
+
+    def setUp(self):
+        super().setUp()
+        recent = mock.patch.object(log, "_recent", type(log._recent)(maxlen=200))
+        recent.start()
+        self.addCleanup(recent.stop)
+        self.game_log = sys.modules["sims4.log"]
+        self.logger = self.game_log.Logger("Careers", default_owner="tester")
+
+    def tearDown(self):
+        gamehooks.set_game_log(False)       # before the fake game goes
+        super().tearDown()
+
+    def console(self, *args):
+        self.fake.execute("sims4friends.gamelog", *args)
+        return self.fake.console[-1][0]
+
+    def game_lines(self):
+        return [line.split("] ", 1)[1] for line in log.recent() if "] Game warn " in line or "] Game error " in line]
+
+    def test_off_by_default_and_back_to_the_game_functions(self):
+        original = self.game_log.Logger.__dict__["warn"]
+        self.logger.warn("before {}", 1)
+        self.assertIn("Usage", self.console())
+        self.assertIn("on", self.console("on"))
+        self.assertIsNot(self.game_log.Logger.__dict__["warn"], original)
+        self.assertIn("off", self.console("off"))
+        self.assertIs(self.game_log.Logger.__dict__["warn"], original)
+        self.logger.warn("after {}", 2)
+        self.assertEqual([], self.game_lines())
+
+    def test_warnings_and_errors_with_the_games_formatting(self):
+        self.console("on")
+        self.assertIsNone(self.logger.warn("No career {} for {}", 7, "Bella"))
+        self.logger.error("Broken", owner="someone")
+        self.logger.log("Too quiet", level=self.game_log.LEVEL_INFO)
+        self.logger.log("Loud {}", "x", level=self.game_log.LEVEL_ERROR)
+        self.game_log.warn("Zone", "Module {0}", "warn")
+        self.logger.warn("Bad {} {}", 1)               # does not fit: text and args as they are
+        self.assertEqual(["Game warn [Careers]: [tester] No career 7 for Bella",
+                          "Game error [Careers]: [someone] Broken",
+                          "Game error [Careers]: [tester] Loud x",
+                          "Game warn [Zone]: Module warn",
+                          "Game warn [Careers]: [tester] Bad {} {} (1,)"], self.game_lines())
+
+    def test_a_repeating_message_is_counted_after_a_few(self):
+        self.console("on")
+        for number in range(gamehooks.GAME_LOG_REPEATS + 5):
+            self.logger.warn("Again {}", number)
+        lines = self.game_lines()
+        self.assertEqual(gamehooks.GAME_LOG_REPEATS, len(lines))
+        self.assertIn("only counted", lines[-1])
+        self.console("off")
+        self.assertTrue(any("Game messages: %d x [Careers] Again {}" % (gamehooks.GAME_LOG_REPEATS + 5) in line
+                            for line in log.recent()))
+
+    def test_a_message_that_logs_while_being_formatted_does_not_loop(self):
+        logger = self.logger
+
+        class Loud(object):
+            def __format__(self, spec):
+                logger.warn("inside")
+                return "loud"
+        self.console("on")
+        logger.warn("Value {}", Loud())
+        self.assertEqual(["Game warn [Careers]: [tester] Value loud"], self.game_lines())
+
+
 class RecordTest(GameCase):
     def setUp(self):
         super().setUp()

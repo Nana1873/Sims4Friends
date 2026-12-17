@@ -75,5 +75,7 @@ bash tools/gametest/buy_player_test.sh
   “funds …, destroy …”; pictures `buy-bought.png` to `buy-sold.png`, exit code 1 if something is missing.
 - `sims4friends.trace on` writes every call of buy mode to the log as “Trace: …”; after a game update this shows whether
   the game still takes the same ways.
+- `sims4friends.gamelog on` writes the game's own warnings and errors to the log as “Game warn/error [group]: …” (the
+  shipped game drops them otherwise); `off` names how often each one came.
 - `input.ps1` sends to the game only: if the game is not in front, it brings it there, but only if nobody has used mouse or
   keyboard for a minute; otherwise it stops.

@@ -494,6 +494,7 @@ class Runtime(object):
             "sims4friends.window": self.cmd_window,
             "sims4friends.items": self.cmd_items,
             "sims4friends.trace": self.cmd_trace,
+            "sims4friends.gamelog": self.cmd_gamelog,
         }
 
     def status_lines(self):
@@ -618,6 +619,22 @@ class Runtime(object):
         count = self.hooks.set_trace(what == "on")
         log.info("Trace %s (%d functions)" % (what, count))
         self.console(connection, "Trace %s: %d functions", Text("on") if what == "on" else Text("off"), count)
+
+    def cmd_gamelog(self, args, connection):
+        """Diagnosis: the game's own warnings and errors into our log (on|off)."""
+        what = str(args[0]).lower() if args else ""
+        if what not in ("on", "off"):
+            self.console(connection, "Usage: sims4friends.gamelog on|off")
+            return
+        count, seen = self.hooks.set_game_log(what == "on")
+        if what == "off":
+            for (group, text), times in sorted(seen.items(), key=lambda item: -item[1]):
+                if times > self.hooks.GAME_LOG_REPEATS:
+                    log.info("Game messages: %d x [%s] %s" % (times, group, text))
+            log.info("Game messages off: %d in all, %d different" % (sum(seen.values()), len(seen)))
+        else:
+            log.info("Game messages on (%d functions)" % count)
+        self.console(connection, "Game warnings in the log: %s", Text("on") if what == "on" else Text("off"))
 
     def cmd_items(self, args, connection):
         """Diagnosis: logs what a player's sim carries."""

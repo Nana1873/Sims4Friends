@@ -438,6 +438,21 @@ codes 0 (`SUCCESS_CODE`) to -8. `sims4.utils.exception_protected` catches every 
 Accessors ([V], `services`): `current_zone()`, `client_manager()`, `sim_info_manager()`, `object_manager(zone_id=None)`,
 `household_manager()`, `game_clock_service()`, `time_service()`, `get_persistence_service()`, `ui_dialog_service()`.
 
+### 6.4 The game's own log (`core/sims4/log.pyc`, 1.130, Dec 17)
+
+- [V] Game modules log through `logger = sims4.log.Logger(group, default_owner=…)` and `logger.warn/error(message,
+  *args, owner=None, trigger_breakpoint=False, …)`; `Logger.log(message, *args, level, owner=None, …)` takes the level as
+  a keyword. The text is `message.format(*args)`, with `[owner] ` in front when there is an owner.
+- [V] In the shipped game `Logger.log/debug/info/warn/error` and the module functions `sims4.log.debug/info/warn/error`
+  are empty (`return None`): these messages are dropped and never reach a file. Only `Logger.exception` and
+  `Logger.always` do something (`exception` → `lastException*.txt`). The class goes through `macros.macro`, which hands
+  classes and functions back unchanged, so a method replaced on `Logger` is called by every logger object.
+- Use: `sims4friends.gamelog on|off` (test switch) replaces `Logger.warn/error/log` and `sims4.log.warn/error` and writes
+  warnings and errors as “Game warn/error [group]: …” to `sims4friends_mod.log`; the same message at most 20 times, the
+  rest is counted and named when switched off.
+- Dec 17, 1.130.87: 3 min with host, 2 simulated players and a trip to a park: 2 messages (BuffTracker warn,
+  DoorService error “Active lot missing lot arrival spawn points” on the park), none connected to Sims4Friends.
+
 ## 7. Clock, pause, speed (`simulation/clock.pyc`)
 
 - [V] `ClockSpeedMode`: `PAUSED`=0, `NORMAL`=1, `SPEED2`=2, `SPEED3`=3, `INTERACTION_STARTUP_SPEED`=4, `SUPER_SPEED3`=5.

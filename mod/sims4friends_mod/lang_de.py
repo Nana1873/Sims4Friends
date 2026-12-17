@@ -96,6 +96,8 @@ GERMAN = {
     "Test window for %s": "Testfenster für %s",
     "Test window opened for: %s": "Testfenster geöffnet für: %s",
     "Trace %s: %d functions": "Spur %s: %d Funktionen",
+    "Usage: sims4friends.gamelog on|off": "Aufruf: sims4friends.gamelog on|off",
+    "Game warnings in the log: %s": "Warnungen des Spiels im Log: %s",
     "on": "an",
     "off": "aus",
     "The inventory of %s is in the log.": "Inventar von %s steht im Protokoll.",

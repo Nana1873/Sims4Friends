@@ -1774,6 +1774,108 @@ def set_trace(on):
     return count
 
 
+GAME_LOG_REPEATS = 20     # the same game message at most this often into our log per "on"
+
+
+def _game_log_text(message, args):
+    """The game's own formatting (ProductionLogger.log): str.format with the args."""
+    text = str(message)
+    if args:
+        try:
+            text = text.format(*args)
+        except Exception:
+            text = "%s %s" % (text, _short(args, 300))
+    return text
+
+
+def _game_log_note(st, level, group, message, args, owner):
+    """Writes one game message to our log; never raises, never recurses."""
+    game_log = st.get("game_log")
+    if game_log is None or game_log["busy"]:
+        return
+    game_log["busy"] = True
+    try:
+        key = (group, str(message))     # the text before .format: one key per kind of message
+        seen = game_log["seen"].get(key, 0) + 1
+        game_log["seen"][key] = seen
+        if seen > GAME_LOG_REPEATS:
+            return
+        text = _game_log_text(message, args)
+        if owner:
+            text = "[%s] %s" % (owner, text)
+        if seen == GAME_LOG_REPEATS:
+            text += " (further ones are only counted)"
+        (log.error if level == "error" else log.warn)("Game %s [%s]: %s" % (level, group, text))
+    except Exception:
+        pass
+    finally:
+        game_log["busy"] = False
+
+
+def _game_log_method(st, level, original):
+    """Logger.warn / Logger.error (self, message, *args, owner=None, ...)."""
+    def wrapper(self, message, *args, **kwargs):
+        _game_log_note(st, level, getattr(self, "group", "?"), message, args,
+                       kwargs.get("owner") or getattr(self, "default_owner", None))
+        return original(self, message, *args, **kwargs)
+    return wrapper
+
+
+def _game_log_any_level(st, warn_level, error_level, original):
+    """Logger.log (self, message, *args, level, owner=None, ...): from warn up."""
+    def wrapper(self, message, *args, **kwargs):
+        level = kwargs.get("level")
+        if isinstance(level, int) and level >= warn_level:
+            _game_log_note(st, "error" if level >= error_level else "warn", getattr(self, "group", "?"), message,
+                           args, kwargs.get("owner") or getattr(self, "default_owner", None))
+        return original(self, message, *args, **kwargs)
+    return wrapper
+
+
+def _game_log_function(st, level, original):
+    """sims4.log.warn / sims4.log.error (group, message, *args, owner=None, ...)."""
+    def wrapper(group, message, *args, **kwargs):
+        _game_log_note(st, level, group, message, args, kwargs.get("owner"))
+        return original(group, message, *args, **kwargs)
+    return wrapper
+
+
+def set_game_log(on):
+    """Test switch: the game's warnings and errors into our log (on) or not.
+    VERIFIED (core/sims4/log.pyc of the shipped game): Logger.log/debug/info/
+    warn/error and the module functions debug/info/warn/error are empty
+    (`return None`), so these messages are dropped without a trace; only
+    Logger.exception/always do something. -> (number of functions, the
+    {(group, text): count} of the switch-on just ended, or {})."""
+    import sims4.log as game_log_module
+    st = state()
+    wrapped = st.setdefault("game_log_wrapped", {})
+    seen = {}
+    if on and not wrapped:
+        st["game_log"] = {"busy": False, "seen": {}}
+        logger = game_log_module.Logger
+        warn_level = getattr(game_log_module, "LEVEL_WARN", 2)
+        error_level = getattr(game_log_module, "LEVEL_ERROR", 3)
+        for owner, attr, wrapper_for in (
+                (logger, "warn", lambda o: _game_log_method(st, "warn", o)),
+                (logger, "error", lambda o: _game_log_method(st, "error", o)),
+                (logger, "log", lambda o: _game_log_any_level(st, warn_level, error_level, o)),
+                (game_log_module, "warn", lambda o: _game_log_function(st, "warn", o)),
+                (game_log_module, "error", lambda o: _game_log_function(st, "error", o))):
+            current = owner.__dict__.get(attr) if isinstance(owner, type) else getattr(owner, attr, None)
+            if current is None:
+                continue
+            wrapped[(owner, attr)] = current
+            setattr(owner, attr, wrapper_for(current))
+    count = len(wrapped)
+    if not on and wrapped:
+        for (owner, attr), original in wrapped.items():
+            setattr(owner, attr, original)
+        wrapped.clear()
+        seen = st.pop("game_log", {}).get("seen", {})
+    return count, seen
+
+
 def console_output(text, connection=None):
     """VERIFIED: sims4.commands.cheat_output(s, context) -> _commands.output.
     ASSUMED: it may be called outside of a running command, with the local

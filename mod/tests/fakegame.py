@@ -15,7 +15,7 @@ MODULE_NAMES = ("objects", "objects.system", "objects.object_enums",
                 "omega", "game_services", "sims4", "sims4.commands", "sims4.common", "zone", "services",
                 "clock", "distributor", "distributor.system", "ui", "ui.screen_slam", "situations",
                 "situations.base_situation", "situations.situation_goal", "server", "server.client", "ui.ui_dialog",
-                "server_commands", "server_commands.live_drag_commands", "routing", "sims4.math",
+                "server_commands", "server_commands.live_drag_commands", "routing", "sims4.math", "sims4.log",
                 "interactions", "interactions.interaction_messages", "zone_spin_up_service", "build_buy")
 
 
@@ -312,6 +312,30 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
             return func
         return named_command
     commands.Command = Command
+
+    # ---- sims4.log as shipped: Logger.log/warn/error and the module's
+    # warn/error are empty (GAME_API: the game's own log).
+    game_log = types.ModuleType("sims4.log")
+    sims4.log = game_log
+    game_log.LEVEL_DEBUG, game_log.LEVEL_INFO, game_log.LEVEL_WARN, game_log.LEVEL_ERROR = 0, 1, 2, 3
+
+    class Logger(object):
+        def __init__(self, group, default_owner=None, key_words=None):
+            self.group = group
+            self.default_owner = default_owner
+
+        def log(self, message, *args, level, owner=None, trigger_breakpoint=False):
+            return None
+
+        def warn(self, message, *args, owner=None, trigger_breakpoint=False):
+            return None
+
+        def error(self, message, *args, owner=None, trigger_breakpoint=False,
+                  trigger_callback_on_error_or_exception=True):
+            return None
+    game_log.Logger = Logger
+    game_log.warn = lambda group, message, *args, owner=None, trigger_breakpoint=False: None
+    game_log.error = lambda group, message, *args, owner=None, trigger_breakpoint=False: None
 
     # ---- sims4.common: Pack enum (every pack the game knows) and the
     # availability check (what is installed and not switched off)
@@ -751,7 +775,8 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     fake.modules = {"zone_spin_up_service": spin, "objects": objects, "objects.system": objects.system,
                     "build_buy": build_buy, "protocolbuffers": fake.file_buffers,
                     "objects.object_enums": objects.object_enums, "omega": omega, "game_services": game_services, "sims4": sims4,
-                    "sims4.commands": commands, "sims4.common": common, "zone": zone, "services": services, "clock": clock,
+                    "sims4.commands": commands, "sims4.common": common, "sims4.log": game_log,
+                    "zone": zone, "services": services, "clock": clock,
                     "distributor": distributor, "distributor.system": system,
                     "server": server, "server.client": server_client, "ui.ui_dialog": ui_dialog,
                     "interactions": interactions,
