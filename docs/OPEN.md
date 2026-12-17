@@ -57,6 +57,9 @@ In this order. After a test also change the table above.
      positions, the host's outfits and money. Inventory, relationships, traits etc. then come from the player's own game
      (`LATE_SHOW_OPS`), routes and places do not.
    - Tools for this test after game updates: `tools/gametest/` (see the README there).
+   - Read in the code, not seen: the player's own game stands still during a round, so after a travel these panels may show
+     what was before the round (a thing a Sim picked up, a new friendship), until the host changes it again. The host's
+     game is right. Test it with something picked up before the travel; the host could send the panels with the copy.
    - Open: real players (look at outfits from mods and the inventory and relationship panels). The host waits for a
      player until its launcher reports "in the world", i.e. after its loading screen; with simulated players (without a
      launcher) it already stops at "ready".
@@ -137,14 +140,10 @@ In this order. After a test also change the table above.
 
 ## Simplifying (review of Dec 17)
 
-In this order, each with a test that fails first where a bug is named.
-
-1. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
-   first bug below comes from that. Needs a travel test in the game.
+To decide: a screen still up after 15 s (`LOAD_STUCK`, never seen) gets the player's own world over the host's, and nothing
+puts that right again. Keep or drop?
 
 Bugs found, not fixed yet:
-- If a travelling player's loading screen is still up 15 s after the host's world was in (`ClientCtl._release_held`), the
-  player's own simulation runs on afterwards. Read in the code only.
 - Players who join through the console send no launcher log to the host (only `Window::write_log` collects it).
 - `tools/gametest/common.sh` ends every `sims4friends.exe` on the PC, not only its own.
 

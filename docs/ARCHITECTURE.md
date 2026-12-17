@@ -238,15 +238,20 @@ A player loads the destination from its own save from the start: different objec
 outfits, the old money. So behind its loading screen it gets a complete copy of the host's world:
 
 1. At the player the mod replaces the last loading step (`_HittingTheirMarksState`, `gamehooks._wrap_spin_up`) with one
-   that calls `ClientCtl.copy_begin` shortly before the end: The player becomes active (`early`), sends `ready` with the
-   ids of all visible objects (`view["object_ids"]`) and waits (`copy_wait`, at most `COPY_WAIT` = 120 s). Its own game
-   is muted during this time except for `EARLY_PASS_OPS` (heartbeat, time, camera), otherwise the loading screen never
-   goes away.
+   that calls `ClientCtl.copy_begin` shortly before the end: The player becomes active (`loading` = `LOAD_WAITING`),
+   sends `ready` with the ids of all visible objects (`view["object_ids"]`) and waits (`copy_wait`, at most `COPY_WAIT`
+   = 120 s). Its own game is muted during this time except for `EARLY_PASS_OPS` (heartbeat, time, camera), otherwise the
+   loading screen never goes away.
 2. The host sends to it only (`only_for`, `gamehooks.copy_world`): deletion of all reported objects, all of the host's
    objects anew (order as when a client connects), outfits of all Sims, money; then `copied` with the number of the last
    packet. If the host is not there yet, it asks later with `hello req`, and the player reports again.
 3. Once everything up to this number has arrived, the waiting ends. It is applied at the end of the loading step
-   (`copy_apply`), then the loading screen goes away. What its own game sends after that until “World ready” only gets through with inventory, relationships and the like (`LATE_SHOW_OPS`), not with places or routes.
+   (`copy_apply`, `LOAD_SHOWN`), then the loading screen goes away. What its own game sends after that until “World
+   ready” only gets through with inventory, relationships and the like (`LATE_SHOW_OPS`), not with places or routes. If
+   the screen is still up after `EARLY_STUCK` = 15 s, everything of its own game gets through until the world is ready
+   (`LOAD_STUCK`).
+
+If the host goes away meanwhile, the player gets what was held back of its own world and goes on locally.
 
 The host waits for the player until its launcher reports "in the world" (`Session.expected`), but not for a player whose
 game was running and has been quit (lobby detail `lobby::GAME_CLOSED`). Joining again in the middle of the session is

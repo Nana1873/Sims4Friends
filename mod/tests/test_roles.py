@@ -2959,6 +2959,58 @@ class ClientTest(GameCase):
         self.fake.tick()
         self.assertTrue(self.rt.client.active)                         # still waits for the host as before
 
+    def test_a_loading_screen_that_stays_up_gets_the_own_games_changes(self):
+        self.arrive()
+        self.fake.spin_up(between=lambda step: self.host_copies() if step == 40 else None)
+        self.assertIn((1, VIEW, b"copy"), self.fake.sent)
+        self.fake.game_send(VIEW, b"late")
+        self.assertNotIn((1, VIEW, b"late"), self.fake.sent)
+        self.now += runtime.EARLY_STUCK + 1
+        for data in (b"first", b"second"):
+            self.fake.game_send(VIEW, data)
+        shown = [data for _to, _kind, data in self.fake.sent]
+        self.assertEqual(shown[-3:], [b"late", b"first", b"second"])   # what was held back, then everything
+        self.link.take()
+        self.fake.execute("interactions.choices", "1")
+        self.assertEqual(self.link.take(proto.CH_COMMAND), [])         # still the own game's loading
+        self.fake.finish_loading()
+        self.fake.tick()
+        self.assertEqual(self.fake.game_clock.clock_speed, 0)          # frozen like any player
+        self.assertTrue(self.noted("You now control: Sim2 Test"))
+        self.fake.sent[:] = []
+        self.fake.game_send(VIEW, b"own")
+        self.assertEqual(self.fake.sent, [])
+
+    def test_the_own_world_is_complete_when_the_host_leaves_during_loading(self):
+        self.arrive()
+
+        def between(step):
+            if step == 35:
+                self.fake.game_send(VIEW, b"own")
+                self.assertNotIn((1, VIEW, b"own"), self.fake.sent)
+            if step == 40:
+                self.link.control(0, "bye")
+        self.assertLess(self.fake.spin_up(between=between), 60)
+        self.assertFalse(self.rt.client.active)
+        self.assertIn((1, VIEW, b"own"), self.fake.sent)
+
+    def test_a_host_that_starts_over_during_loading_copies_its_world_anew(self):
+        self.arrive()
+
+        def between(step):
+            if step == 35:                                             # "copied" is there, its packet is not
+                self.link.control(0, "copied", seq=0)
+                self.link.control(0, "hello", save={"guid": 1234, "zone": 78}, req=True)
+            if step == 40:
+                self.link.control(0, "assign", sim_id=102, sim_name="Sim2 Test", shared=False, dirty=False,
+                                  accepted=True, seq=1)
+            if step == 45:
+                self.assertFalse(self.fake.marks_hit)                  # the old number does not count
+                self.link.game(0, proto.CH_STREAM, wire.encode_batch(1, [(VIEW, b"copy")]))
+                self.link.control(0, "copied", seq=1)
+        self.assertGreater(self.fake.spin_up(between=between), 45)
+        self.assertIn((1, VIEW, b"copy"), self.fake.sent)
+
     def test_a_normal_load_does_not_wait(self):
         self.lines = []
         patcher = mock.patch.object(runtime.log, "info", side_effect=self.lines.append)

@@ -44,8 +44,13 @@ SLOW_TICK = 0.5             # seconds the mod itself may take in one tick before
 # held back while the host's world comes in.
 EARLY_PASS_OPS = frozenset((523, 86, 186))
 # Seconds after the host's world was in before a stuck loading screen gets the
-# own game's changes.
+# own game's changes (SEEN IN THE GAME 17.12.: it goes after 6).
 EARLY_STUCK = 15
+# The loading screen of a player who travels along (ClientCtl.loading), in this
+# order; None before and after it.
+LOAD_WAITING = "waiting"    # for the host's world: what comes stays in the inbox, the own world's changes are held
+LOAD_SHOWN = "shown"        # the host's world is in, the screen is about to go; the own changes are still held
+LOAD_STUCK = "stuck"        # it did not go within EARLY_STUCK: the own game's changes get through
 # What the own game says about its household after the host's world was put in
 # (it makes that only when the sims hit their marks): panels and badges, no
 # object, place or route. Shown, so that inventory, relationships, traits,
@@ -1995,14 +2000,10 @@ class ClientCtl(object):
         self.rt = runtime
         self.active = False        # local simulation muted and frozen
         self.travel_zone = None    # where the host's travel takes this game, until it is there
-        self.early = False         # activated from the loading screen, the world is not ready yet
-        self.copy_until = None     # clock() until which the loading screen waits for the host's world
+        self.loading = None        # phase of the loading screen after a travel (LOAD_*)
+        self.loading_since = 0.0   # clock() when that phase began
+        self.held = []             # the own world's changes held back in the loading screen
         self.copy_seq = None       # last stream number of the host's copy of the world
-        self.copy_began = None
-        self.early_passed = set()  # message ids of the own game let through before the world was ready
-        self.early_held = []       # the own world's changes held back in the loading screen (diagnostics)
-        self.copy_done_at = None   # clock() when the host's world was in and the loading screen was let go
-        self.copy_hold = False     # the host's copy is kept in the inbox until the sims hit their marks
         self.accepted = False      # host confirmed and streams to us
         self.pause = None
         self.expect_seq = None
@@ -2049,13 +2050,9 @@ class ClientCtl(object):
             log.warn("Player: arrived in zone %s, the host travelled to zone %s" % (
                 self.rt.zone_id, self.travel_zone))
         self.travel_zone = None
-        if self.active and (self.early or self.copy_done_at is not None):
-            # Activated from the loading screen; the screen is gone now.
-            if self.early_held:
-                self._send_late(self.early_held)
-            self.early_held = []
-            self.copy_done_at = None
-            self.early = False
+        if self.loading is not None:
+            self._set_loading(None)
+            self._send_held("after the host's world, only panels shown", LATE_SHOW_OPS)
             self._hold_clock()
             if self.sim_id is not None:
                 try:
@@ -2073,25 +2070,28 @@ class ClientCtl(object):
         self.rt.left_world = self.active
         self.deactivate("left the world")
 
-    def _activate(self, early=False):
+    def _activate(self):
         if self.active:
             return
         self.active = True
-        self.early = early
         self.activations += 1
-        self.accepted = False
         self.desynced = False
-        self.expect_seq = None
-        self.copy_seq = None
-        self._clear_inbox()
+        self._forget_stream()
         self.lend_inbox = []        # from before: the host compares anew with what "ready" reports
-        if not early:
+        if self.loading is None:
             # From the loading screen the game's own pause until the screen is
             # gone is enough; the pause follows in on_world_ready.
             self._hold_clock()
         self._announce()
-        if not early:
+        if self.loading is None:
             self.rt.notify("Connected to the host. Waiting to be let in ...")
+
+    def _forget_stream(self):
+        """Nothing counts of what the host sent so far: it has to let this player in (again)."""
+        self.accepted = False
+        self.expect_seq = None
+        self.copy_seq = None
+        self._clear_inbox()
 
     def _hold_clock(self):
         if self.pause is not None:
@@ -2103,6 +2103,9 @@ class ClientCtl(object):
             log.exception("Player: local clock could not be stopped")
 
     # ---------------- loading screen after a travel
+
+    def _set_loading(self, phase):
+        self.loading, self.loading_since = phase, self.rt.clock()
 
     def spin_up_wait(self):
         """Asked when the new lot's sims take their places: should the
@@ -2119,12 +2122,9 @@ class ClientCtl(object):
             self.rt.hooks.flush_output()    # what the own game made so far reaches its client: it is in the list
         except Exception:
             log.exception("Player: waiting messages of the own game could not be sent")
-        now = self.rt.clock()
-        self.copy_began = now
-        self.copy_until = now + COPY_WAIT
         log.info("Player: loading screen waits for the host's world")
-        self._activate(early=True)
-        self.copy_hold = True
+        self._set_loading(LOAD_WAITING)
+        self._activate()
         return True
 
     def copy_wait(self):
@@ -2134,22 +2134,17 @@ class ClientCtl(object):
             self.tick()
         except Exception:
             log.exception("Player: error while waiting for the host's world")
-        now = self.rt.clock()
-        if self.copy_until is None:
-            return True
-        took = now - (self.copy_began or now)
-        if not self.active:
-            log.info("Player: loading screen waits no longer (not in multiplayer any more)")
-        elif self.accepted and self.copy_seq is not None and self.expect_seq is not None and \
+        if self.loading != LOAD_WAITING:
+            return True         # goes on locally meanwhile
+        took = self.rt.clock() - self.loading_since
+        if self.accepted and self.copy_seq is not None and self.expect_seq is not None and \
                 ((self.expect_seq - 1 - self.copy_seq) & 0xFFFFFFFF) < 0x80000000:
             log.info("Player: host's world there after %.1f s (%d messages), loading screen goes" % (
                 took, len(self.inbox)))
-        elif now > self.copy_until:
+        elif took > COPY_WAIT:
             log.warn("Player: host's world did not come within %d s, loading screen goes" % COPY_WAIT)
         else:
             return False
-        self.copy_until = None
-        self.copy_done_at = now
         return True
 
     def copy_apply(self):
@@ -2157,11 +2152,9 @@ class ClientCtl(object):
         (received while it was up) is played in now, all at once.
         Held back until then so that the game takes them in one go, after
         what the own game made while loading."""
-        if not self.copy_hold:
+        if self.loading != LOAD_WAITING:
             return
-        self.copy_hold = False
-        if not self.active:
-            return
+        self._set_loading(LOAD_SHOWN)
         # What the own game made on loading (inventories, relationships,
         # buffs, traits ...) goes to its client first, as before the host's
         # world was copied; the copy then puts the host's objects over it.
@@ -2193,8 +2186,10 @@ class ClientCtl(object):
                 types["?"] += 1
         return sorted(types.items(), key=lambda kv: -kv[1])[:40]
 
-    def _send_held(self, why):
-        held, self.early_held = self.early_held, []
+    def _send_held(self, why, only=None):
+        """The own game's changes held back so far go to its client, of them
+        only the operations `only` if given."""
+        held, self.held = self.held, []
         if not held:
             return
         log.info("Player: %d messages of the own game from the loading screen %s, ops: %s" % (
@@ -2202,39 +2197,13 @@ class ClientCtl(object):
         client_id = self.rt.hooks.local_client_id()
         for data in held:
             try:
-                self.rt.hooks.raw_send(client_id, self.rt.hooks.ids().view_update, data)
+                if only is not None:
+                    data, _dropped = pbwire.filter_operations(data, lambda op: pbwire.operation_type(op) in only)
+                if data:
+                    self.rt.hooks.raw_send(client_id, self.rt.hooks.ids().view_update, data)
             except Exception:
                 log.exception("Player: held back message could not be sent")
                 break
-
-    def _send_late(self, held):
-        """The own game's messages from after the host's world was put in:
-        only what fills panels goes to its client (LATE_SHOW_OPS)."""
-        log.info("Player: after the host's world %d messages of the own game, ops: %s" % (
-            len(held), self._held_ops(held)))
-        client_id = self.rt.hooks.local_client_id()
-        view = self.rt.hooks.ids().view_update
-        shown = 0
-        for data in held:
-            try:
-                kept, _dropped = pbwire.filter_operations(
-                    data, lambda op: pbwire.operation_type(op) in LATE_SHOW_OPS)
-                if kept:
-                    self.rt.hooks.raw_send(client_id, view, kept)
-                    shown += 1
-            except Exception:
-                log.exception("Player: held back message could not be sent")
-                break
-        log.info("Player: %d of them shown with inventory, relationships and so on" % shown)
-
-    def _release_held(self):
-        """The loading screen did not go within EARLY_STUCK seconds after the
-        host's world was in: the own game's held changes go to its client
-        after all, and from now on everything until the world is ready."""
-        log.warn("Player: loading screen does not go %d s after the host's world" % EARLY_STUCK)
-        self._send_held("sent after all")
-        self.early = False
-        self.copy_done_at = None
 
     def _announce(self):
         save = self.rt.hooks.save_info()
@@ -2249,13 +2218,9 @@ class ClientCtl(object):
         if not self.active:
             return
         self.active = False
-        self.early = False
-        self.copy_hold = False
-        self.copy_seq = None
-        self.early_held = []
-        self.copy_done_at = None
-        self.accepted = False
-        self._clear_inbox()
+        self._set_loading(None)
+        self._send_held("sent after all, it goes on locally")
+        self._forget_stream()
         self._borrow(())
         if self.pause is not None:
             self.rt.hooks.pause_remove(self.pause)
@@ -2302,30 +2267,29 @@ class ClientCtl(object):
             if self.travel_zone is not None and msg_id == self.rt.hooks.ids().travel:
                 log.info("Player: the own game travels: %s" % (self.rt.hooks.travel_info(data),))
             return True
-        if self.early:
-            # Still in the loading screen: only the own world's changes are
-            # held back (the host's world replaces it); what finishes the
-            # loading must get through.
-            if msg_id == self.rt.hooks.ids().view_update:
-                if self.copy_done_at is not None and self.rt.clock() - self.copy_done_at > EARLY_STUCK:
-                    self._release_held()
-                    return True
-                try:
-                    kept, dropped = pbwire.filter_operations(
-                        data, lambda op: pbwire.operation_type(op) in EARLY_PASS_OPS)
-                except Exception:
-                    kept, dropped = b"", 1
-                if not dropped:
-                    return True
-                self.rt.stats["local_suppressed"] += 1
-                self.early_held.append(bytes(data))
-                if kept:
-                    self.rt.hooks.raw_send(session_id, msg_id, kept)
-                return False
-            if msg_id not in self.early_passed:
-                self.early_passed.add(msg_id)
-                log.info("Player: let through in the loading screen: message %d" % msg_id)
-            return True
+        if self.loading is not None:
+            # Only the own world's changes are held back (the host's world
+            # replaces it); what finishes the loading must get through.
+            if msg_id != self.rt.hooks.ids().view_update:
+                return True
+            if self.loading == LOAD_SHOWN and self.rt.clock() - self.loading_since > EARLY_STUCK:
+                log.warn("Player: loading screen does not go %d s after the host's world" % EARLY_STUCK)
+                self._set_loading(LOAD_STUCK)
+                self._send_held("sent after all")
+            if self.loading == LOAD_STUCK:
+                return True
+            try:
+                kept, dropped = pbwire.filter_operations(
+                    data, lambda op: pbwire.operation_type(op) in EARLY_PASS_OPS)
+            except Exception:
+                kept, dropped = b"", 1
+            if not dropped:
+                return True
+            self.rt.stats["local_suppressed"] += 1
+            self.held.append(bytes(data))
+            if kept:
+                self.rt.hooks.raw_send(session_id, msg_id, kept)
+            return False
         if msg_id in self.rt.hooks.ids().host_only:
             return True     # save progress/lock, options, cheat status of this very instance
         self.rt.stats["local_suppressed"] += 1
@@ -2333,7 +2297,7 @@ class ClientCtl(object):
 
     def on_local_command(self, spec, args, account):
         """Returns True to keep the local game from executing the command."""
-        if not self.active or self.early:
+        if not self.active or self.loading is not None:
             return None     # in the loading screen the game's own commands finish the loading
         name = self.rt.hooks.command_name(spec, self.rt.clock())
         if name is None:
@@ -2627,9 +2591,7 @@ class ClientCtl(object):
                     self.rt.notify("%s Please load the same save as the host.", lang.Received(problem))
                 if message.get("req"):
                     # the host (re)loaded its world: start over
-                    self.accepted = False
-                    self.expect_seq = None
-                    self._clear_inbox()
+                    self._forget_stream()
                     self._announce()
             elif message.get("req") and self.rt.world_ready and self.travel_zone is not None:
                 log.info("Player: the host has arrived already, this game is still on its way")
@@ -2758,7 +2720,7 @@ class ClientCtl(object):
         if not self.active:
             self._clear_inbox()
             return
-        if self.copy_hold:
+        if self.loading == LOAD_WAITING:
             return      # played in at once when the sims hit their marks (copy_apply)
         deadline = self.rt.budget_clock() + INJECT_BUDGET
         inject = self.rt.hooks.inject
