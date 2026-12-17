@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/sims4friends-proto", "crates/sims4friends-lang", "crates/sims4friends-net", "crates/sims4friends-doctor", "crates/sims4friends"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Nana1873/Sims4Friends"

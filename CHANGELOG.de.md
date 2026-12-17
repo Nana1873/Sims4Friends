@@ -3,6 +3,19 @@
 The German texts for the update hint in the launcher (`tools/signing.py`), from 0.5.2 on. The changelog itself is
 `CHANGELOG.md`.
 
+## 0.6.1 – 2026-12-17
+
+Alle Mitspieler brauchen dieselbe Zip.
+
+### Behoben
+- Fotos: Auch die anderen sehen jetzt das Bild. Vorher war ein Foto, das jemand anderes gemacht hat, schwarz. Der
+  Spielstand des Hosts behält die Bilder.
+
+### Bekannt
+- Bisher nur mit nachgestellten Mitspielern getestet.
+- Fotos, die ein Mitspieler mit einer früheren Version gemacht hat, bleiben bei den anderen schwarz.
+- Tattoos, die ein Mitspieler zeichnet, werden nicht an die anderen geschickt.
+
 ## 0.6.0 – 2026-12-17
 
 Alle Mitspieler brauchen dieselbe Zip.

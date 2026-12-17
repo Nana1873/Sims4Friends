@@ -3,6 +3,18 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.6.1 – 2026-12-17
+
+All players need the same zip.
+
+### Fixed
+- Photos: the others see the picture too. Before, a photo somebody else took was black. The host's save keeps the pictures.
+
+### Known
+- Only tested with simulated players so far.
+- Photos a player took with an earlier version stay black for the others.
+- Tattoos a player draws are not sent to the others.
+
 ## 0.6.0 – 2026-12-17
 
 All players need the same zip.
