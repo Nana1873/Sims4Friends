@@ -176,6 +176,8 @@
   "Other multiplayer mod active": "Andere Mehrspieler-Mod aktiv",
   "Firewall open": "Firewall offen",
   "Firewall rule missing": "Firewall-Regel fehlt",
+  "Two at once get in each other's way. It is moved aside, not deleted.": "Stört Sims4Friends. Wird beiseitegelegt, nicht gelöscht.",
+  "Without it the others may not find or reach you. Windows will ask.": "Ohne sie finden oder erreichen dich die anderen eventuell nicht. Windows fragt nach.",
   "Firewall": "Firewall",
   "{version} installed": "{version} installiert",
   "switched on in the game": "im Spiel eingeschaltet",

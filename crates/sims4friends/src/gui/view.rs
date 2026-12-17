@@ -131,6 +131,7 @@ fn start_view(gui: &mut Gui, ctx: &Context) {
         Tab::Host => {
             theme::page_title(ui, ts!("Host a game"), "");
             ui.add_space(12.0);
+            problems(gui, ui);
             ui.horizontal(|ui| labelled_field(ui, ts!("Your name"), &mut gui.cfg.name, 260.0, ""));
             ui.add_space(10.0);
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| save_list(gui, ui));
@@ -140,7 +141,7 @@ fn start_view(gui: &mut Gui, ctx: &Context) {
 }
 
 /// The state of the installation at the lower end of the bar; outside a
-/// session a click on it shows the details, and a button fixes what is wrong.
+/// session a click on it shows the details.
 fn installation(gui: &mut Gui, ui: &mut Ui, start: bool) {
     let hosting = gui.session.as_ref().map_or(gui.tab == Tab::Host, |s| s.role == Role::Host);
     let mut dots: Vec<(Color32, String)> = match &gui.app {
@@ -155,25 +156,18 @@ fn installation(gui: &mut Gui, ui: &mut Ui, start: bool) {
     }
     let bad = dots.iter().any(|(c, _)| *c == BAD);
     let trouble = bad || dots.iter().any(|(c, _)| *c == WARN);
-    let fixable = start && trouble && gui.findings.as_deref().is_some_and(|f| !checks::fixable(f).is_empty());
     let card = match (bad, trouble) {
         (true, _) => theme::card().fill(Color32::from_rgb(0x33, 0x26, 0x2a)).stroke(Stroke::new(1.0, Color32::from_rgb(0x5c, 0x3a, 0x3a))),
         (_, true) => theme::card().fill(Color32::from_rgb(0x2c, 0x28, 0x20)).stroke(Stroke::new(1.0, Color32::from_rgb(0x4a, 0x3f, 0x2a))),
         _ => theme::card(),
     };
     let clickable = start && gui.app.is_ok();
-    let mut fix = false;
     let sense = if clickable { Sense::click() } else { Sense::hover() };
     // The bar fills this end from the bottom up: the last line first.
     let shown = ui.scope_builder(UiBuilder::new().sense(sense), |ui| card.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.spacing_mut().interact_size.y = 22.0;
-        if fixable {
-            let width = ui.available_width();
-            fix = theme::main_button(ui, ts!("Fix"), !gui.checking, width).clicked();
-            ui.add_space(2.0);
-        }
         for (color, text) in dots.iter().rev() {
             theme::dot_line(ui, *color, text);
         }
@@ -184,16 +178,25 @@ fn installation(gui: &mut Gui, ui: &mut Ui, start: bool) {
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        if response.on_hover_text(ts!("Check installation")).clicked() && !fix {
+        if response.on_hover_text(ts!("Check installation")).clicked() {
             gui.dialog = None;
             gui.open_checks();
         }
     }
-    if fix {
+}
+
+/// What has to be fixed before playing, at the top of the page with one button for all of it.
+fn problems(gui: &mut Gui, ui: &mut Ui) {
+    let mut list = checks::to_fix(gui.findings.as_deref().unwrap_or_default(), gui.tab == Tab::Host);
+    let text = if list.len() > 1 { ts!("Fix all") } else { ts!("Fix") };
+    let Some(first) = list.first_mut() else { return };
+    first.button = Some((text, !gui.checking));
+    if theme::notes(ui, "problems", &list).is_some() {
         gui.fix_notes.clear();
         gui.fix_all();
         gui.dialog = Some(Dialog::Checks);
     }
+    ui.add_space(14.0);
 }
 
 fn save_list(gui: &mut Gui, ui: &mut Ui) {
@@ -246,6 +249,7 @@ fn compare(gui: &Gui, theirs: &str) -> Option<Ordering> {
 fn join_page(gui: &mut Gui, ui: &mut Ui) {
     theme::page_title(ui, ts!("Join"), "");
     ui.add_space(12.0);
+    problems(gui, ui);
     // Fields, button and check box line up at the bottom.
     ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 64.0), Layout::left_to_right(Align::Max), |ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
@@ -644,7 +648,7 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
 
 fn notes(s: &mut Session, ui: &mut Ui) {
     let mut list: Vec<Note> =
-        s.alerts.iter().map(|text| Note { head: text.clone(), text: String::new(), warning: true, closable: true }).collect();
+        s.alerts.iter().map(|text| Note { head: text.clone(), text: String::new(), warning: true, closable: true, button: None }).collect();
     if s.no_game {
         let text = ts!("If Steam asks something, click “Continue” there. If Steam is updating the game, wait for it.");
         list.push(Note::warn(ts!("The Sims 4 is not running"), text));

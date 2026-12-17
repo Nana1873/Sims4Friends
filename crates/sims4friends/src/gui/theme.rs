@@ -396,15 +396,17 @@ pub struct Note {
     pub warning: bool,
     /// Stays until the player closes it.
     pub closable: bool,
+    /// Something to do about it, and whether that is possible right now. Makes the note stand out.
+    pub button: Option<(&'static str, bool)>,
 }
 
 impl Note {
     pub fn warn(head: impl Into<String>, text: impl Into<String>) -> Note {
-        Note { head: head.into(), text: text.into(), warning: true, closable: false }
+        Note { head: head.into(), text: text.into(), warning: true, closable: false, button: None }
     }
 
     pub fn info(head: impl Into<String>, text: impl Into<String>) -> Note {
-        Note { head: head.into(), text: text.into(), warning: false, closable: false }
+        Note { head: head.into(), text: text.into(), warning: false, closable: false, button: None }
     }
 }
 
@@ -422,15 +424,19 @@ fn badge(p: &Painter, center: Pos2, warning: bool) {
 }
 
 /// All notes in one box, one line each; a click on a line shows all of its
-/// text. Returns the one the player closed.
+/// text. Returns the one whose button was pressed, its own or the one to close it.
 pub fn notes(ui: &mut Ui, id: &str, notes: &[Note]) -> Option<usize> {
     if notes.is_empty() {
         return None;
     }
     let warning = notes.iter().any(|n| n.warning);
-    let line = if warning { rgb(0x3d3626) } else { LINE };
-    let mut closed = None;
-    egui::Frame::new().fill(rgb(0x1d222a)).stroke(Stroke::new(1.0, line)).corner_radius(10).show(ui, |ui| {
+    let (fill, line) = match warning {
+        true if notes.iter().any(|n| n.button.is_some()) => (rgb(0x2f2a1e), WARN.gamma_multiply(0.6)),
+        true => (rgb(0x1d222a), rgb(0x3d3626)),
+        false => (rgb(0x1d222a), LINE),
+    };
+    let mut pressed = None;
+    egui::Frame::new().fill(fill).stroke(Stroke::new(1.0, line)).corner_radius(10).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let width = ui.available_width();
         for (n, note) in notes.iter().enumerate() {
@@ -440,14 +446,23 @@ pub fn notes(ui: &mut Ui, id: &str, notes: &[Note]) -> Option<usize> {
                 let y = ui.cursor().top();
                 ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, rgb(0x2c323c)));
             }
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 42.0), Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, if note.button.is_some() { 64.0 } else { 42.0 }), Sense::hover());
             let row = ui.interact(rect, ui.id().with((id, n)), if note.text.is_empty() { Sense::hover() } else { Sense::click() });
             let p = ui.painter();
             badge(p, pos2(rect.left() + 24.0, rect.center().y), note.warning);
             let head_color = if note.warning { rgb(0xf3e2b3) } else { TEXT };
+            let mut words = Rect::from_min_max(pos2(rect.left() + 48.0, rect.top()), pos2(rect.right() - 40.0, rect.bottom()));
+            if let Some((text, enabled)) = note.button {
+                let mut place = ui.new_child(UiBuilder::new().max_rect(words).layout(Layout::right_to_left(Align::Center)));
+                let button = main_button(&mut place, text, enabled, 0.0);
+                words.max.x = button.rect.left() - 12.0;
+                if button.clicked() {
+                    pressed = Some(n);
+                }
+            }
             let mut child = ui.new_child(
                 UiBuilder::new()
-                    .max_rect(Rect::from_min_max(pos2(rect.left() + 48.0, rect.top()), pos2(rect.right() - 40.0, rect.bottom())))
+                    .max_rect(words)
                     .layout(Layout::left_to_right(Align::Center)),
             );
             child.spacing_mut().item_spacing.x = 12.0;
@@ -462,7 +477,7 @@ pub fn notes(ui: &mut Ui, id: &str, notes: &[Note]) -> Option<usize> {
                 close.spacing_mut().interact_size.y = 22.0;
                 let x = close.add(egui::Button::new(muted("×")).frame(false));
                 if x.on_hover_text(sims4friends_lang::ts!("Close")).clicked() {
-                    closed = Some(n);
+                    pressed = Some(n);
                 }
             } else if !note.text.is_empty() {
                 let at = on_grid(end.shrink(5.0));
@@ -486,7 +501,7 @@ pub fn notes(ui: &mut Ui, id: &str, notes: &[Note]) -> Option<usize> {
             }
         }
     });
-    closed
+    pressed
 }
 
 // --------------------------------------------------------------------- lists

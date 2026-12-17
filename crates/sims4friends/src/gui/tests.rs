@@ -285,8 +285,27 @@ fn a_problem_and_a_full_lobby() {
             fix: Some(Fix::AddFirewallRule { program: "sims4friends.exe".into(), replace: false }),
         }]);
     });
-    assert!(desk.shows("Open lobby") && desk.shows("Fix") && desk.shows("Firewall rule missing"));
+    assert!(desk.shows("Open lobby") && desk.shows("Fix") && desk.shows("Without it the others may not find or reach you. Windows will ask."));
     desk.picture("start-problem");
+    // Whoever joins needs no rule, but no other multiplayer mod either.
+    desk.click("Join");
+    assert!(!desk.shows("Fix"));
+    desk.harness.state_mut().findings.as_mut().unwrap().push(Finding {
+        id: "conflict.multiplayer_mod",
+        severity: Severity::Blocker,
+        text: "another mod".into(),
+        fix: None,
+    });
+    desk.steps();
+    assert!(desk.shows("Fix") && desk.shows("Two at once get in each other's way. It is moved aside, not deleted."));
+    desk.picture("join-problem");
+    desk.click("Host a game");
+    assert!(desk.shows("Fix all"));
+    desk.picture("start-problems");
+    // The button does it, and the dialog shows what came of it.
+    desk.click("Fix all");
+    assert!(matches!(desk.gui().dialog, Some(Dialog::Checks)));
+    desk.harness.state_mut().dialog = None;
     let mut l = lobby(true, [Ready, Ready, Syncing]);
     for (n, name) in ["Dana", "Eve", "Finn", "Gus", "Hana", "Ivo"].into_iter().enumerate() {
         l.players.push(player(3 + n as u16, name, Ready, &["EP01", "EP05"], true));
@@ -546,6 +565,12 @@ fn german_window() {
     desk.steps();
     assert!(desk.shows("Lobby öffnen") && desk.shows("Spiel gefunden"));
     desk.picture("start-host");
+    let wrong = |id| Finding { id, severity: Severity::Blocker, text: String::new(), fix: None };
+    desk.harness.state_mut().findings = Some(vec![wrong("conflict.multiplayer_mod"), wrong("firewall.rule_missing")]);
+    desk.steps();
+    assert!(desk.shows("Alle beheben"));
+    desk.picture("start-problems");
+    desk.harness.state_mut().findings = Some(Vec::new());
     desk.harness.state_mut().update = Some(crate::update::Release::example("0.9.0", "New"));
     desk.steps();
     desk.click("Neue Version 0.9.0");

@@ -1,6 +1,6 @@
 //! The findings of the diagnosis as the window shows them.
 
-use super::theme::{BAD, GOOD, MUTED, WARN};
+use super::theme::{Note, BAD, GOOD, MUTED, WARN};
 use crate::doctor_cmd::is_trivially_safe;
 use eframe::egui::Color32;
 use sims4friends_lang::{t, ts};
@@ -69,6 +69,19 @@ pub fn fixable(findings: &[Finding]) -> Vec<Fix> {
                 out.push(fix.clone());
             }
         }
+    }
+    out
+}
+
+/// What the player has to have fixed before playing. The rest of what can be
+/// fixed is set right at the start without a question.
+pub fn to_fix(findings: &[Finding], hosting: bool) -> Vec<Note> {
+    let mut out = Vec::new();
+    if find(findings, &["conflict."]).is_some() {
+        out.push(Note::warn(ts!("Other multiplayer mod active"), ts!("Two at once get in each other's way. It is moved aside, not deleted.")));
+    }
+    if hosting && find(findings, &["firewall."]).is_some() {
+        out.push(Note::warn(ts!("Firewall rule missing"), ts!("Without it the others may not find or reach you. Windows will ask.")));
     }
     out
 }
