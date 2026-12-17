@@ -939,7 +939,8 @@ class HostCtl(object):
         """Players the host keeps the game paused for: what the launcher lists
         in Session.expected of a locked lobby (everybody not in the world yet)
         and who travelled along and is not ready on the new lot yet, without
-        those the host player stopped waiting for (sims4friends.go)."""
+        those who left the round (Session.left: game closed during the trip)
+        and those the host player stopped waiting for (sims4friends.go)."""
         session = self.rt.session
         if not self.rt.world_ready:
             return []
@@ -947,7 +948,8 @@ class HostCtl(object):
         if session is not None and session.locked:
             waiting.update(session.expected)
         own = session.peer_id if session is not None else proto.HOST_PEER
-        return sorted(i for i in waiting if i != own and not self._is_skipped(i))
+        left = set(session.left) if session is not None else set()
+        return sorted(i for i in waiting if i != own and i not in left and not self._is_skipped(i))
 
     def _is_skipped(self, peer_id):
         # With the name: after a launcher restart an id can be somebody else.

@@ -722,6 +722,7 @@ fn session_for_mod(host: &Host, save_slot: &str) -> Session {
         locked: lobby.locked,
         expected: lobby::expected(&lobby),
         resume: false,
+        left: lobby.players.iter().filter(|p| p.id != HOST_PEER && lobby::left_round(p)).map(|p| p.id).collect(),
     }
 }
 

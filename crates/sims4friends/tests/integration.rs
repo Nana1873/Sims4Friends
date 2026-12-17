@@ -971,7 +971,7 @@ fn the_main_menu_mid_round_loads_everybody_anew() {
     // The main menu: not waited for, everybody loads anew.
     anna_mod.send_state(&sims4friends_proto::ModState { in_world: false, left_world: true, ..in_world(&[]) });
     host.wait_line("Anna left the round. Loading anew: please save in the game and close it.");
-    host_mod.wait_session(|s| s.expected.is_empty());
+    host_mod.wait_session(|s| s.expected.is_empty() && s.left == vec![1]);   // not even waited for after a travel
     assert!(!host.output().contains("Hosti left the round"), "{}", host.output());
     drop(anna_mod);
     drop(host_mod);

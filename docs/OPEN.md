@@ -80,8 +80,7 @@ In this order. After a test also change the table above.
      (`tools/gametest/reload_test.sh`: game quit, round ends, `start` starts it once more through Steam, the household
      loads); with players and a newly saved state only in the launcher test. Open: The game does not quit by itself. If one
      player never quits, the round does not end; then `unlock`, `lock`, `start`.
-   - If somebody quits their game during a trip, the host still waits for them at the destination (`HostCtl.waiting_ids`:
-     travellers count regardless of `Session.expected`), until `sims4friends.go`.
+   - Who left the round during a trip is not waited for at the destination either (`Session.left`). Unit tests only.
    - No more hint because of `clock.build_buy_pause_unpause`.
    - The host's own menus are measured (“Host: own menu after … ms”, 156 ms in the game). Routine commands
      (routes, camera, hover, light) appear in the log only once and are counted after that.

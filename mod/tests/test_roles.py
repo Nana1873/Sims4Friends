@@ -853,6 +853,23 @@ class HostTest(HostCase):
         fake.tick()
         self.assertFalse(self.rt.mod_state()[5])                     # in a world again
 
+    def test_nobody_waits_after_a_travel_for_who_left_the_round(self):
+        fake = self.fake
+        self.become_host(ready=(1, 2))
+        fake.game_send(239, self.travel_message(78, 101, 102))
+        fake.tick()
+        fake.zone.is_zone_shutting_down = True
+        fake.tick()
+        fake.zone = sys.modules["zone"].Zone(78)
+        fake.finish_loading()
+        fake.tick()
+        self.assertTrue(self.noted("Game paused: waiting for Ben, Cem."))
+        self.link.session("host", 0, self.PEERS, left=[1])      # Ben closed the game on the way
+        fake.tick()
+        self.assertEqual(self.rt.host.waiting_ids(), [2])
+        self.make_ready(2, zone=78, activation=2)
+        self.assertEqual(fake.game_clock.clock_speed, 1)              # Cem was the last one waited for
+
     def test_a_player_who_does_not_arrive_can_be_left_behind(self):
         fake = self.fake
         self.become_host(ready=(1, 2))

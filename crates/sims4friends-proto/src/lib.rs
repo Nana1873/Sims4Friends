@@ -675,6 +675,10 @@ pub struct Session {
     /// newest save from the main menu and answers in `ModState::loading`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resume: bool,
+    /// Host role: ids of the players who left the round (game closed, main
+    /// menu, connection lost). Nobody waits for them, not even after a travel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<u16>,
 }
 
 /// Mod -> launcher: sent after `ModHello` and whenever something changes.

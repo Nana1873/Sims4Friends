@@ -186,11 +186,12 @@ class Session(object):
     """Launcher -> mod: current session state.
     locked: the lobby is locked, `expected` is final.
     expected: host role, ids of the players the game has to wait for.
-    resume: load the newest save from the main menu (only sent if true)."""
-    __slots__ = ("role", "peer_id", "peers", "save_slot", "locked", "expected", "resume")
+    resume: load the newest save from the main menu (only sent if true).
+    left: host role, ids of the players who left the round; nobody waits for them."""
+    __slots__ = ("role", "peer_id", "peers", "save_slot", "locked", "expected", "resume", "left")
 
     def __init__(self, role=ROLE_IDLE, peer_id=0, peers=(), save_slot="", locked=False, expected=(),
-                 resume=False):
+                 resume=False, left=()):
         self.role = role
         self.peer_id = int(peer_id)
         self.peers = list(peers)
@@ -198,6 +199,7 @@ class Session(object):
         self.locked = bool(locked)
         self.expected = [int(i) for i in expected]
         self.resume = bool(resume)
+        self.left = [int(i) for i in left]
 
     def to_obj(self):
         fields = [
@@ -210,6 +212,8 @@ class Session(object):
         ]
         if self.resume:
             fields.append(("resume", True))
+        if self.left:
+            fields.append(("left", list(self.left)))
         return _ordered(fields)
 
     def peer_name(self, peer_id):
@@ -228,7 +232,7 @@ def parse_session(payload):
         peers = [_peer_info(p) for p in obj.get("peers", [])]
         return Session(role, obj["peer_id"], peers, str(obj.get("save_slot", "")),
                        bool(obj.get("locked", False)), obj.get("expected") or (),
-                       bool(obj.get("resume", False)))
+                       bool(obj.get("resume", False)), obj.get("left") or ())
     except ProtoError:
         raise
     except Exception as exc:
