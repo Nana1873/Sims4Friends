@@ -29,7 +29,7 @@ def state():
     if st is None:
         st = {
             "handlers": {},      # key -> callable, set by the runtime
-            "hooks": {},         # key -> installed wrapper
+            "hooks": set(),      # keys of the installed wrappers
             "pending": None,     # verdict of the command currently being dispatched
             "errors": {},        # key -> count
             "rewraps": 0,
@@ -64,6 +64,45 @@ def _hook_error(st, key):
             log.error("Hook '%s' was switched off after %d errors." % (key, count))
     except Exception:
         pass
+
+
+# ------------------------------------------------------------------ installing
+
+def _owner(module, name):
+    """The class `name` of a game module, or with "" the module itself."""
+    __import__(module)
+    found = sys.modules[module]
+    return getattr(found, name) if name else found
+
+
+def _wrap(key, owner, attr, factory):
+    """The one way a function of the game is replaced: owner.attr becomes
+    factory(state, original), once per key. Wrappers stay for good (others may
+    lie on top); without their handler they only call the original."""
+    st = state()
+    if key in st["hooks"]:
+        return
+    original = getattr(owner, attr)
+    wrapper = factory(st, original)
+    setattr(wrapper, _MARK, key)
+    wrapper._sims4friends_original = original
+    setattr(owner, attr, wrapper)
+    st["hooks"].add(key)
+
+
+def _install(hooks):
+    """hooks: (key, module, class or "", attribute, wrapper factory). Each on
+    its own: a game patch that renames one costs only that one. Returns how
+    many are in place."""
+    count = 0
+    for key, module, owner, attr, factory in hooks:
+        try:
+            _wrap(key, _owner(module, owner), attr, factory)
+            count += 1
+        except Exception as exc:
+            if _throttle.ok(("hook", key)):
+                log.warn("Hook '%s' is missing, the game has changed (%s: %s)" % (key, type(exc).__name__, exc))
+    return count
 
 
 # ------------------------------------------------------------------ wrappers
@@ -431,7 +470,7 @@ def _hook_drop():
         import sys
         return sys._sims4friends_state["dropped"](*args)
     function.__code__ = shim.__code__
-    st["hooks"]["drop"] = original
+    st["hooks"].add("drop")
 
 
 def describe_drop(args):
@@ -674,33 +713,22 @@ def _wrap_spin_up(st, original):
     return sims4friends_start_hitting_their_marks_sequence
 
 
-def install_window_hooks():
-    """Once the world is loaded (so that nothing is imported before its time).
-    Each on its own: a game patch that renames one costs only that one."""
-    st = state()
-    for key, module, owner, attr, factory in (
-            ("screen_slam", "ui.screen_slam", "ScreenSlam", "send_screen_slam_message", _wrap_screen_slam),
-            ("situation_end", "situations.base_situation", "BaseSituation", "on_remove", _wrap_situation_end),
-            ("goal_dialogs", "situations.situation_goal", "SituationGoal", "_display_goal_completed_dialogs",
-             _wrap_goal_dialogs),
-            ("start_drag", "server.client", "Client", "start_live_drag", _wrap_start_drag),
-            ("cancel_drag", "server.client", "Client", "cancel_live_drag", _wrap_of_dragger),
-            ("send_drag_cancel", "server.client", "Client", "send_live_drag_cancel", _wrap_of_dragger),
-            ("spin_up", "zone_spin_up_service", "ZoneSpinUpService", "start_hitting_their_marks_sequence",
-             _wrap_spin_up)):
-        try:
-            __import__(module)
-            holder = getattr(sys.modules[module], owner)
-            current = getattr(holder, attr)
-            if getattr(current, _MARK, None) != key:
-                wrapper = factory(st, current)
-                setattr(wrapper, _MARK, key)
-                wrapper._sims4friends_original = current
-                setattr(holder, attr, wrapper)
-                st["hooks"][key] = wrapper
-        except Exception as exc:
-            if _throttle.ok(("window_hook", key)):
-                log.warn("Windows and dragging limited for players: %s.%s is missing (%s)" % (owner, attr, exc))
+_WORLD_HOOKS = (
+    ("screen_slam", "ui.screen_slam", "ScreenSlam", "send_screen_slam_message", _wrap_screen_slam),
+    ("situation_end", "situations.base_situation", "BaseSituation", "on_remove", _wrap_situation_end),
+    ("goal_dialogs", "situations.situation_goal", "SituationGoal", "_display_goal_completed_dialogs",
+     _wrap_goal_dialogs),
+    ("start_drag", "server.client", "Client", "start_live_drag", _wrap_start_drag),
+    ("cancel_drag", "server.client", "Client", "cancel_live_drag", _wrap_of_dragger),
+    ("send_drag_cancel", "server.client", "Client", "send_live_drag_cancel", _wrap_of_dragger),
+    ("spin_up", "zone_spin_up_service", "ZoneSpinUpService", "start_hitting_their_marks_sequence", _wrap_spin_up),
+)
+
+
+def install_world_hooks():
+    """Once the world is loaded (so that nothing is imported before its time)."""
+    _install(_WORLD_HOOKS)
+    _install(_BUY_HOOKS)
     try:
         _hook_drop()
     except Exception as exc:
@@ -724,22 +752,14 @@ def form_waits(form, sim_id, args=()):
     return any(getattr(career, "_pending_promotion", True) for career in careers.careers.values())
 
 
-def _targets():
-    """(key, owner object, attribute, wrapper factory) for every hook.
-    Raises ImportError / AttributeError if the game does not look as expected."""
-    import omega
-    import game_services
-    import sims4.commands
-    import zone
-    getattr(omega, "_send")   # raw path used for injecting
-    return (
-        ("send", omega, "send", _wrap_send),
-        ("tick", game_services, "on_tick", _wrap_tick),
-        ("parse_args", sims4.commands, "parse_args", _wrap_parse_args),
-        ("command_available", sims4.commands, "is_command_available", _wrap_command_available),
-        ("world_ready", zone.Zone, "on_loading_screen_animation_finished", _wrap_world_ready),
-        ("world_lost", zone.Zone, "on_teardown", _wrap_teardown),
-    )
+_CORE_HOOKS = (
+    ("send", "omega", "", "send", _wrap_send),
+    ("tick", "game_services", "", "on_tick", _wrap_tick),
+    ("parse_args", "sims4.commands", "", "parse_args", _wrap_parse_args),
+    ("command_available", "sims4.commands", "", "is_command_available", _wrap_command_available),
+    ("world_ready", "zone", "Zone", "on_loading_screen_animation_finished", _wrap_world_ready),
+    ("world_lost", "zone", "Zone", "on_teardown", _wrap_teardown),
+)
 
 
 def game_present():
@@ -754,27 +774,18 @@ def game_present():
 
 
 def install_hooks():
-    """Installs all hooks exactly once. Returns None on success, otherwise a
+    """Installs the hooks the mod cannot do without. Returns None on success, otherwise a
     description (for the log) of what is missing; in that case nothing is hooked."""
-    st = state()
     try:
-        targets = _targets()
-        for _key, owner, attr, _factory in targets:
-            if not callable(getattr(owner, attr)):
+        getattr(_owner("omega", ""), "_send")   # raw path used for injecting
+        for _key, module, owner, attr, _factory in _CORE_HOOKS:
+            if not callable(getattr(_owner(module, owner), attr)):
                 raise AttributeError("%s is not callable" % attr)
     except Exception as exc:
         return "The game does not fit this Sims4Friends version (%s: %s). No hooks were set." % (
             type(exc).__name__, exc)
-    for key, owner, attr, factory in targets:
-        current = getattr(owner, attr)
-        if getattr(current, _MARK, None) == key:
-            st["hooks"][key] = current
-            continue
-        wrapper = factory(st, current)
-        setattr(wrapper, _MARK, key)
-        wrapper._sims4friends_original = current
-        setattr(owner, attr, wrapper)
-        st["hooks"][key] = wrapper
+    if _install(_CORE_HOOKS) < len(_CORE_HOOKS):
+        return "Not all hooks could be set."
     return None
 
 
@@ -783,26 +794,17 @@ def ensure_command_hook():
     sims4.commands.is_command_available when it is imported. If that happened
     after our install, wrap whatever is there now (never our own wrapper)."""
     st = state()
-    if "command_available" not in st["hooks"]:
-        return False
+    if st["rewraps"] >= _REWRAP_LIMIT:
+        return
     try:
         import sims4.commands
-        current = sims4.commands.is_command_available
-        if getattr(current, _MARK, None) == "command_available":
-            return False
-        if st["rewraps"] >= _REWRAP_LIMIT:
-            return False
-        st["rewraps"] += 1
-        wrapper = _wrap_command_available(st, current)
-        setattr(wrapper, _MARK, "command_available")
-        wrapper._sims4friends_original = current
-        sims4.commands.is_command_available = wrapper
-        st["hooks"]["command_available"] = wrapper
-        log.info("Hook 'command_available' set again (the game overwrote it).")
-        return True
+        if getattr(sims4.commands.is_command_available, _MARK, None) != "command_available":
+            st["rewraps"] += 1
+            st["hooks"].discard("command_available")
+            _wrap("command_available", sims4.commands, "is_command_available", _wrap_command_available)
+            log.info("Hook 'command_available' set again (the game overwrote it).")
     except Exception:
         _hook_error(st, "ensure")
-        return False
 
 
 # ------------------------------------------------------------------ ids
@@ -1435,42 +1437,44 @@ class BuyRefused(Exception):
     """A step of a player's buy mode the host's game did not do; the rest is not done either."""
 
 
-def _buy_modules():
-    import build_buy
-    from objects import system as object_system
-    return {"build_buy": build_buy, "objects.system": object_system}
+def _wrap_buy(_module, name):
+    """Handler "buy": (name, original, args), decides what runs here."""
+    def factory(st, original):
+        def sims4friends_buy(*args):
+            handler = st["handlers"].get("buy")
+            if handler is None:
+                return original(*args)
+            return handler(name, original, args)
+        return sims4friends_buy
+    return factory
 
 
-def _buy_wrapper(name, original):
-    def wrapper(*args):
-        import sys
-        handler = sys._sims4friends_state["handlers"].get("buy")
-        if handler is None:
-            return original(*args)
-        return handler(name, original, args)
-    wrapper.__wrapped__ = original
-    return wrapper
+def _hooks_for(kind, calls, wrap):
+    return tuple(("%s %s.%s" % (kind, module, name), module, "", name, wrap(module, name)) for module, names in calls for name in names)
 
 
-def install_buy_hooks():
-    """Once the world is loaded: the buy mode's calls go to the handler "buy"
-    (name, original, args), which decides what runs here."""
-    st = state()
-    done = st.setdefault("buy_hooks", {})
-    try:
-        modules = _buy_modules()
-    except Exception:
-        _hook_error(st, "buy")
-        return
-    for module_name, names in _BUY_CALLS:
-        module = modules[module_name]
-        for name in names:
-            key = module_name + "." + name
-            current = getattr(module, name, None)
-            if key in done or current is None:
-                continue
-            done[key] = current
-            setattr(module, name, _buy_wrapper(name, current))
+def _wrap_traced(module, name):
+    """Handler "tracing": () -> whether the call goes into the log."""
+    def factory(st, original):
+        def sims4friends_traced(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if _ask(st, "tracing", False):
+                try:
+                    log.info("Trace: %s.%s(%s) -> %s" % (module, name, ", ".join(
+                        [_short(a) for a in args] + ["%s=%s" % (k, _short(v)) for k, v in kwargs.items()]),
+                        _short(result, 60)))
+                except Exception:
+                    _hook_error(st, "tracing")
+            return result
+        return sims4friends_traced
+    return factory
+
+
+# The trace comes second and so lies on top: it also logs what the handler "buy" keeps from the game.
+_BUY_HOOKS = _hooks_for("buy", _BUY_CALLS, _wrap_buy) + _hooks_for("trace", _BUY_CALLS + (
+    ("build_buy", ("c_api_wall_contour_update", "c_api_buildbuy_zones_changed")),
+    ("objects.system", ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object")),
+), _wrap_traced)
 
 
 def numbers_of(surface, transform):
@@ -1619,10 +1623,9 @@ def buy_closure(steps):
     mode did in its world, with the program's own functions (decoded wire.decode_buy
     steps). Returns a short result for the log."""
     def closure(_session_id=None):
+        import build_buy as bb
         import services
-        # At the host the wrappers find no "buy" handler and call the originals.
-        modules = _buy_modules()
-        bb, system = modules["build_buy"], modules["objects.system"]
+        from objects import system
         place_ex, funds = bb.c_api_set_object_location_ex, bb.c_api_modify_household_funds
         create, destroy, reset = system.c_api_create_object, system.c_api_destroy_object, system.c_api_reset_object
         zone = services.current_zone()
@@ -1723,60 +1726,9 @@ def buy_closure(steps):
     return closure
 
 
-_TRACED = (
-    ("build_buy", ("c_api_buildbuy_session_begin", "c_api_buildbuy_session_end", "c_api_set_object_location",
-                   "c_api_set_object_location_ex", "c_api_modify_household_funds", "c_api_house_inv_obj_added",
-                   "c_api_house_inv_obj_removed", "c_api_wall_contour_update", "c_api_buildbuy_zones_changed")),
-    ("objects.system", ("c_api_create_object", "c_api_destroy_object", "c_api_reset_object",
-                        "c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object")),
-)
-
-
 def _short(value, limit=120):
     text = repr(value)
     return text if len(text) <= limit else text[:limit] + "..."
-
-
-def _traced(module_name, name, original):
-    def wrapper(*args, **kwargs):
-        result = original(*args, **kwargs)
-        try:
-            log.info("Trace: %s.%s(%s) -> %s" % (module_name, name, ", ".join(
-                [_short(a) for a in args] + ["%s=%s" % (k, _short(v)) for k, v in kwargs.items()]), _short(result, 60)))
-        except Exception:
-            pass
-        return result
-    wrapper.__wrapped__ = original
-    return wrapper
-
-
-def set_trace(on):
-    """Wraps (on) or unwraps the build/buy entry points; returns how many."""
-    import build_buy
-    from objects import system as object_system
-    modules = {"build_buy": build_buy, "objects.system": object_system}
-    st = state()
-    traced = st.setdefault("traced", {})
-    count = 0
-    for module_name, names in _TRACED:
-        module = modules[module_name]
-        for name in names:
-            key = module_name + "." + name
-            current = getattr(module, name, None)
-            if current is None:
-                continue
-            if on and key not in traced:
-                traced[key] = current
-                setattr(module, name, _traced(module_name, name, current))
-                count += 1
-            elif not on and key in traced:
-                setattr(module, name, traced.pop(key))
-                count += 1
-    if on and not st.get("bb_callbacks"):
-        build_buy.register_build_buy_enter_callback(lambda *a: log.info("Trace: buy mode entered"))
-        build_buy.register_build_buy_exit_callback(lambda *a: log.info("Trace: buy mode left"))
-        st["bb_callbacks"] = True
-    return count
 
 
 GAME_LOG_REPEATS = 20     # the same game message at most this often into our log per "on"
@@ -1817,32 +1769,49 @@ def _game_log_note(st, level, group, message, args, owner):
         game_log["busy"] = False
 
 
-def _game_log_method(st, level, original):
+def _wrap_log_method(level):
     """Logger.warn / Logger.error (self, message, *args, owner=None, ...)."""
-    def wrapper(self, message, *args, **kwargs):
-        _game_log_note(st, level, getattr(self, "group", "?"), message, args,
-                       kwargs.get("owner") or getattr(self, "default_owner", None))
-        return original(self, message, *args, **kwargs)
-    return wrapper
+    def factory(st, original):
+        def sims4friends_log_method(self, message, *args, **kwargs):
+            _game_log_note(st, level, getattr(self, "group", "?"), message, args,
+                           kwargs.get("owner") or getattr(self, "default_owner", None))
+            return original(self, message, *args, **kwargs)
+        return sims4friends_log_method
+    return factory
 
 
-def _game_log_any_level(st, warn_level, error_level, original):
+def _wrap_log_any_level(st, original):
     """Logger.log (self, message, *args, level, owner=None, ...): from warn up."""
-    def wrapper(self, message, *args, **kwargs):
+    import sims4.log
+    warn_level = getattr(sims4.log, "LEVEL_WARN", 2)
+    error_level = getattr(sims4.log, "LEVEL_ERROR", 3)
+
+    def sims4friends_log(self, message, *args, **kwargs):
         level = kwargs.get("level")
         if isinstance(level, int) and level >= warn_level:
             _game_log_note(st, "error" if level >= error_level else "warn", getattr(self, "group", "?"), message,
                            args, kwargs.get("owner") or getattr(self, "default_owner", None))
         return original(self, message, *args, **kwargs)
-    return wrapper
+    return sims4friends_log
 
 
-def _game_log_function(st, level, original):
+def _wrap_log_function(level):
     """sims4.log.warn / sims4.log.error (group, message, *args, owner=None, ...)."""
-    def wrapper(group, message, *args, **kwargs):
-        _game_log_note(st, level, group, message, args, kwargs.get("owner"))
-        return original(group, message, *args, **kwargs)
-    return wrapper
+    def factory(st, original):
+        def sims4friends_log_function(group, message, *args, **kwargs):
+            _game_log_note(st, level, group, message, args, kwargs.get("owner"))
+            return original(group, message, *args, **kwargs)
+        return sims4friends_log_function
+    return factory
+
+
+_GAME_LOG_HOOKS = (
+    ("log Logger.warn", "sims4.log", "Logger", "warn", _wrap_log_method("warn")),
+    ("log Logger.error", "sims4.log", "Logger", "error", _wrap_log_method("error")),
+    ("log Logger.log", "sims4.log", "Logger", "log", _wrap_log_any_level),
+    ("log warn", "sims4.log", "", "warn", _wrap_log_function("warn")),
+    ("log error", "sims4.log", "", "error", _wrap_log_function("error")),
+)
 
 
 def set_game_log(on):
@@ -1852,33 +1821,11 @@ def set_game_log(on):
     (`return None`), so these messages are dropped without a trace; only
     Logger.exception/always do something. -> (number of functions, the
     {(group, text): count} of the switch-on just ended, or {})."""
-    import sims4.log as game_log_module
     st = state()
-    wrapped = st.setdefault("game_log_wrapped", {})
-    seen = {}
-    if on and not wrapped:
-        st["game_log"] = {"busy": False, "seen": {}}
-        logger = game_log_module.Logger
-        warn_level = getattr(game_log_module, "LEVEL_WARN", 2)
-        error_level = getattr(game_log_module, "LEVEL_ERROR", 3)
-        for owner, attr, wrapper_for in (
-                (logger, "warn", lambda o: _game_log_method(st, "warn", o)),
-                (logger, "error", lambda o: _game_log_method(st, "error", o)),
-                (logger, "log", lambda o: _game_log_any_level(st, warn_level, error_level, o)),
-                (game_log_module, "warn", lambda o: _game_log_function(st, "warn", o)),
-                (game_log_module, "error", lambda o: _game_log_function(st, "error", o))):
-            current = owner.__dict__.get(attr) if isinstance(owner, type) else getattr(owner, attr, None)
-            if current is None:
-                continue
-            wrapped[(owner, attr)] = current
-            setattr(owner, attr, wrapper_for(current))
-    count = len(wrapped)
-    if not on and wrapped:
-        for (owner, attr), original in wrapped.items():
-            setattr(owner, attr, original)
-        wrapped.clear()
-        seen = st.pop("game_log", {}).get("seen", {})
-    return count, seen
+    if on:
+        st.setdefault("game_log", {"busy": False, "seen": {}})
+        return _install(_GAME_LOG_HOOKS), {}
+    return 0, (st.pop("game_log", None) or {}).get("seen", {})
 
 
 def console_output(text, connection=None):

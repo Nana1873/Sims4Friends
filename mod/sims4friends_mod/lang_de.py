@@ -82,7 +82,6 @@ GERMAN = {
 
     # cheat console
     "Usage: sims4friends.say <text>": "Aufruf: sims4friends.say <Text>",
-    "Usage: sims4friends.trace on|off": "Aufruf: sims4friends.trace on|off",
     "Usage: sims4friends.record on|off": "Aufruf: sims4friends.record on|off",
     "No multiplayer session active.": "Keine Mehrspieler-Sitzung aktiv.",
     "No multiplayer session active. Launcher: %s.": "Keine Mehrspieler-Sitzung aktiv. Launcher: %s.",
@@ -95,7 +94,6 @@ GERMAN = {
     "nobody": "niemanden",
     "Test window for %s": "Testfenster für %s",
     "Test window opened for: %s": "Testfenster geöffnet für: %s",
-    "Trace %s: %d functions": "Spur %s: %d Funktionen",
     "Usage: sims4friends.gamelog on|off": "Aufruf: sims4friends.gamelog on|off",
     "Game warnings in the log: %s": "Warnungen des Spiels im Log: %s",
     "on": "an",

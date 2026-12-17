@@ -530,7 +530,7 @@ n.show_dialog()
   - Op `SELECT_CAREER_UI` (151) with `CareerSelectionUI` {`sim_id`=1, `is_branch_select`=3}, choice of the career
     branch. Answer `careers.select <sim_id> <career> <track> …`; until then `CareerBase._pending_promotion`. A second
     answer would promote once more. The same command also accepts jobs and quits them (6th argument 1).
-- [V] Three places only know the active Sim of the **host**; the mod wraps them at the host (`install_window_hooks`,
+- [V] Three places only know the active Sim of the **host**; the mod wraps them at the host (`install_world_hooks`,
   each on its own, only once the world is loaded): `ScreenSlam.send_screen_slam_message` (silent with `active_sim_only`,
   the default, for all other Sims), `BaseSituation.on_remove` (the medal at the end of an event goes to the active Sim,
   even if it was not there), `SituationGoal._display_goal_completed_dialogs`.
@@ -581,7 +581,7 @@ whoever had selected it last counts (`HostCtl.last_player`); so somebody with tw
   was taken from the player's money). So lent objects belong to the active household.
 - `INVENTORY_ITEM_UPDATE`: field 3 object, field 4 new entry, in it field 1 the `definition_id`.
 
-### 8.3 Buy mode (Dec 16, in the game with `sims4friends.trace on`)
+### 8.3 Buy mode (Dec 16, in the game, from the “Trace: …” lines of the mod's log)
 
 - [V] Buy mode calls Python functions through the module name; a swap with `setattr` is seen. Entering and leaving:
   `build_buy.c_api_buildbuy_session_begin(zone, account)` / `_end(zone, account, zone_data_change)`, plus the callbacks

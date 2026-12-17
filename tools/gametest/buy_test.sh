@@ -1,7 +1,7 @@
 # buy_test.sh: the game as host with two fake players. Anna buys an armchair, moves it and sells it with the
 # commands a player's buy mode sends (sims4friends.buy). Expected: "buy mode of Anna: … created, … placed,
 # money -160", then "moved", then "money +128, … removed"; buy-1..3.png show it, the money goes down 160 and
-# up 128. Ben moves it right after Anna: the host logs two players at one object. The trace (sims4friends.trace on in the console) shows the game's own buy mode calls as "Trace: …".
+# up 128. Ben moves it right after Anna: the host logs two players at one object. The mod's log shows the game's own buy mode calls as "Trace: …".
 . "$(dirname "$0")/common.sh"
 stop_tools; no_game; host_home
 rm -f "$WORK/fh.log"; (python -B "$HERE/fakehost.py" "$M/sims4friends.json" "$WORK/fh.log" "$WORK/fcmd" > "$WORK/fh.err" 2>&1 &)

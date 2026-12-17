@@ -133,6 +133,7 @@ class Runtime(object):
         active = self.role != proto.ROLE_IDLE
         self.hooks.set_handler("send", self.on_send if active else None)
         self.hooks.set_handler("parse_args", self.on_parse_args if active else None)
+        self.hooks.set_handler("tracing", (lambda: self.world_ready) if active else None)   # not while loading
         self.hooks.set_handler("players_sims", self.host.players_sims if self.role == proto.ROLE_HOST else None)
         self.hooks.set_handler("drag_holders", self.host.drag_holders if self.role == proto.ROLE_HOST else None)
         self.hooks.set_handler("drop", self.client.on_drop if self.role == proto.ROLE_CLIENT else None)
@@ -144,8 +145,7 @@ class Runtime(object):
         self.hooks.set_handler("copy_wait", self.client.copy_wait if client else None)
         self.hooks.set_handler("copy_apply", self.client.copy_apply if client else None)
         if active and self.world_ready:
-            self.hooks.install_window_hooks()
-            self.hooks.install_buy_hooks()
+            self.hooks.install_world_hooks()
 
     def controller(self):
         if self.role == proto.ROLE_HOST:
@@ -248,8 +248,7 @@ class Runtime(object):
         self._last_tick = None           # the loading screen is no standstill
         log.info("World ready (zone %s), role %s%s" % (self.zone_id, self.role, loaded))
         if self.role != proto.ROLE_IDLE:
-            self.hooks.install_window_hooks()
-            self.hooks.install_buy_hooks()
+            self.hooks.install_world_hooks()
             self._scan_commands()
         ctl = self.controller()
         if ctl is not None:
@@ -496,7 +495,6 @@ class Runtime(object):
             "sims4friends.record": self.cmd_record,
             "sims4friends.window": self.cmd_window,
             "sims4friends.items": self.cmd_items,
-            "sims4friends.trace": self.cmd_trace,
             "sims4friends.gamelog": self.cmd_gamelog,
         }
 
@@ -612,16 +610,6 @@ class Runtime(object):
         if sim_id is not None:
             self.hooks.open_test_window(sim_id, Text("Test window for %s", name).local())
             self.console(connection, "Test window opened for: %s", name)
-
-    def cmd_trace(self, args, connection):
-        """Diagnosis: logs the calls of the game's buy mode (on|off)."""
-        what = str(args[0]).lower() if args else ""
-        if what not in ("on", "off"):
-            self.console(connection, "Usage: sims4friends.trace on|off")
-            return
-        count = self.hooks.set_trace(what == "on")
-        log.info("Trace %s (%d functions)" % (what, count))
-        self.console(connection, "Trace %s: %d functions", Text("on") if what == "on" else Text("off"), count)
 
     def cmd_gamelog(self, args, connection):
         """Diagnosis: the game's own warnings and errors into our log (on|off)."""

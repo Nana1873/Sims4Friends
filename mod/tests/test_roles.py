@@ -1731,7 +1731,7 @@ class WindowTest(HostCase):
     def test_a_renamed_game_class_costs_only_its_own_hook(self):
         module = sys.modules["situations.situation_goal"]
         del module.SituationGoal
-        self.rt.hooks.install_window_hooks()
+        self.rt.hooks.install_world_hooks()
         self.test_a_promotion_is_celebrated_at_its_player()
 
     def test_damaged_windows_go_to_everybody(self):
@@ -2451,6 +2451,30 @@ class ClientTest(GameCase):
         return [wire.decode_buy(args) for _q, name, args in
                 (wire.decode_command(d) for _p, ch, d in self.link.take() if ch == proto.CH_COMMAND)
                 if name == wire.BUY_COMMAND]
+
+    def test_the_buy_modes_calls_are_logged_in_the_world_of_a_round(self):
+        bb, lines, calls = sys.modules["build_buy"], [], []
+
+        def buy(name, original, args):
+            calls.append(name)
+            return original(*args)
+
+        def begin():
+            del calls[:], lines[:]
+            bb.c_api_buildbuy_session_begin(77, 1)
+            return len(calls), len([line for line in lines if line.startswith("Trace: ")])
+        with mock.patch.object(log, "info", lines.append):
+            self.assertEqual(begin(), (0, 0))                      # no round
+            self.become_client()
+            gamehooks.set_handler("buy", buy)
+            self.assertEqual(begin(), (1, 1))
+            self.assertEqual(lines, ["Trace: build_buy.c_api_buildbuy_session_begin(77, 1) -> True"])
+            ours = bb.c_api_buildbuy_session_begin                 # another mod puts its own on top
+            bb.c_api_buildbuy_session_begin = lambda *args: ours(*args)
+            gamehooks.install_world_hooks()
+            self.assertEqual(begin(), (1, 1), "set twice")
+            self.rt.world_ready = False                            # the loading screen
+            self.assertEqual(begin(), (1, 0))
 
     def test_the_own_buy_mode_goes_to_the_host(self):
         """Seen in the game (16.12.): buying calls create, place, money; moving only reset; selling money, destroy."""
@@ -3246,14 +3270,11 @@ class GameLogTest(GameCase):
     def game_lines(self):
         return [line.split("] ", 1)[1] for line in log.recent() if "] Game warn " in line or "] Game error " in line]
 
-    def test_off_by_default_and_back_to_the_game_functions(self):
-        original = self.game_log.Logger.__dict__["warn"]
+    def test_off_by_default_and_silent_again_afterwards(self):
         self.logger.warn("before {}", 1)
         self.assertIn("Usage", self.console())
         self.assertIn("on", self.console("on"))
-        self.assertIsNot(self.game_log.Logger.__dict__["warn"], original)
         self.assertIn("off", self.console("off"))
-        self.assertIs(self.game_log.Logger.__dict__["warn"], original)
         self.logger.warn("after {}", 2)
         self.assertEqual([], self.game_lines())
 

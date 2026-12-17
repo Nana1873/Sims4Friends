@@ -121,6 +121,8 @@ In this order. After a test also change the table above.
      travelling or away it gets when it becomes ready (it reports its list, the host sends the difference). Checked in the
      game (Dec 16) on both sides, right after the loading screen too; after travelling at the host
      (`tools/gametest/stock_test.sh`, Dec 17).
+   - Not seen at a player yet: the money going up and down (number, sound). The host's message has the balance and the amount;
+     `buy_answer.py` does not send it, so let it do that at the next game test.
    - Open: the price comes from the player (the host does not check it); walls and floors (at the very end); moving an object
      a Sim is using (the host resets it, the Sim stands up).
 4. **Menus at the player** (Dec 15): click to menu mostly 150–500 ms, outliers 1–3 s; the time is `interactions.choices` in
@@ -137,9 +139,7 @@ In this order. After a test also change the table above.
 
 In this order, each with a test that fails first where a bug is named.
 
-1. **One way to patch the game.** `gamehooks.py` has six; only `_hook_drop` needs one of its own. It would also prepare
-   loading a changed mod into the running game.
-2. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
+1. **Loading screen of a travelling player as one phase** instead of single flags (`early`, `copy_done_at` …); the
    first bug below comes from that. Needs a travel test in the game.
 
 Bugs found, not fixed yet:

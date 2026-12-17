@@ -436,6 +436,8 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     objects.system.c_api_create_object = c_api_create_object
     objects.system.c_api_destroy_object = c_api_destroy_object
     objects.system.c_api_reset_object = c_api_reset_object
+    for name in ("c_api_set_buildbuy_use_flags", "c_api_set_parent_object", "c_api_clear_parent_object"):
+        setattr(objects.system, name, lambda *args: None)
     build_buy = types.ModuleType("build_buy")
 
     def c_api_set_object_location_ex(zone_id, obj_id, surface, transform, parent_id, parent_type_info, slot_hash):
@@ -502,6 +504,8 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     fake.file_buffers = buffers
     build_buy.c_api_buildbuy_session_begin = lambda zone_id, account_id: True
     build_buy.c_api_buildbuy_session_end = lambda zone_id, account_id, zone_data_change=0: True
+    for name in ("c_api_wall_contour_update", "c_api_buildbuy_zones_changed"):
+        setattr(build_buy, name, lambda *args: None)
     build_buy.c_api_set_object_location_ex = c_api_set_object_location_ex
     build_buy.c_api_set_object_location = c_api_set_object_location
     build_buy.c_api_modify_household_funds = c_api_modify_household_funds

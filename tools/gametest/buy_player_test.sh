@@ -17,7 +17,6 @@ tail -n +$((n0+1)) "$L" | grep -a "WARN\|ERR" | tail -5 | cut -c1-220
 I() { powershell -ExecutionPolicy Bypass -File "$HERE/input.ps1" "$@" || exit 1; }
 ARMCHAIR=$(grep -a "recorded armchair" "$WORK/km.err" | grep -o "[0-9]*$")
 n1=$(wc -l < "$L")
-I combo ctrl+shift+c; sleep 1; I text "sims4friends.trace on"; I key enter; sleep 2; I combo ctrl+shift+c; sleep 1
 I move 1280 700; I key f2; sleep 6
 for i in 1 2 3 4; do I key x; sleep 1; done; sleep 2   # zoomed out: the host's sofa on the terrace is in the picture
 # the sofa only the host bought: move it to the right end of the terrace

@@ -98,7 +98,7 @@ bash tools/gametest/buy_player_test.sh
   under the same number. Then by itself: F2, buy an armchair with the eyedropper (E), move it, sell another one (screen
   positions for the test copy at 2560×1440). Checks “buy mode to the host: create …, place …, funds -160”, “move …” and
   “funds …, destroy …”; pictures `buy-bought.png` to `buy-sold.png`, exit code 1 if something is missing.
-- `sims4friends.trace on` writes every call of buy mode to the log as “Trace: …”; after a game update this shows whether
+- In the world of a round the mod's log has every call of buy mode as “Trace: …”; after a game update this shows whether
   the game still takes the same ways.
 - `sims4friends.gamelog on` writes the game's own warnings and errors to the log as “Game warn/error [group]: …” (the
   shipped game drops them otherwise); `off` names how often each one came.

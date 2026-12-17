@@ -279,7 +279,7 @@ host while a player is ready, as it always does at the player. The pause button 
 ## Buy mode
 
 - The host needs nothing of its own: what its buy mode does goes to everybody through the stream as object messages.
-- At the player `gamehooks.install_buy_hooks` intercepts the Python functions that buy mode calls (handler `buy`,
+- At the player `gamehooks.install_world_hooks` intercepts the Python functions that buy mode calls (handler `buy`,
   `ClientCtl.on_buy`): creating and placing also run there (the output is muted), money does not. Once per tick
   everything goes to the host as `sims4friends.buy` (`wire.encode_buy`); an object that was reset becomes a "move" with
   its new place.
