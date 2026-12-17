@@ -26,7 +26,7 @@ asked={}
 def cmd(pid,name,args):
     asked[pid]=time.time()
     seqs[pid]+=1; s.sendall(proto.game_frame(pid,proto.CH_COMMAND,wire.encode_command(seqs[pid],name,args))); log("-> %d %s %s"%(pid,name,args))
-travelling={}; later=[]; epochs={}; import collections; cnt=collections.Counter(); cap=[None]
+travelling={}; later=[]; epochs={}; stock_ids={}; import collections; cnt=collections.Counter(); cap=[None]
 nping=nbytes=nframes=0; last=time.time(); rd=proto.FrameReader(); pos=0; ready=set()
 while True:
     r,_,_=select.select([s],[],[],0.1)
@@ -39,6 +39,7 @@ while True:
             pid,ch,d=proto.parse_game(payload); d=bytes(d)
             if ch==proto.CH_CONTROL:
                 m=wire.decode_control(d); log("<- %d control %s"%(pid,str(m)[:400]))
+                if m.get("t")=="stock": log("<- %d stock in %s gone %s"%(pid,[t[0] for t in m.get("things",[])],m.get("gone")))
                 if m["t"]=="ping": ctl(pid,"pong",id=m.get("id"))
                 if m["t"]=="travel": travelling[pid]=time.time()+20; log("   %d travels along, reports in 20 s"%pid)
                 if m["t"]=="hello":
@@ -59,7 +60,7 @@ while True:
                         if t in (168,169,170) or any(struct.pack("<Q",w) in op or p.write_varint(w) in bytes(entry) for w in watch): log("<- %d op %d (%d bytes)%s"%(pid,t,len(op),(" "+tree(bytes(op))[:3000]) if (t==16 or t not in (3,4,5,6,7,8,9,10,11,12,13,14,15,26,27,28,30)) else ""))
     for item in [x for x in later if x[0]<=time.time()]:
         later.remove(item); _t,q,sv=item; epochs[q]=epochs.get(q,0)+1
-        ctl(q,"hello",save=sv,req=False,version="x"); ctl(q,"ready",save=sv,epoch="e%d-%d"%(q,epochs[q]),ran=False,view=dict({"money":1,"time":"x","objects":1,"sims":{"1":[0.0,0.0]}},**({"object_ids":[111,222]} if q==1 else {}))); log("-> %d ready (zone %s)"%(q,sv.get("zone")))
+        ctl(q,"hello",save=sv,req=False,version="x"); ctl(q,"ready",save=sv,epoch="e%d-%d"%(q,epochs[q]),ran=False,view=dict({"money":1,"time":"x","objects":1,"sims":{"1":[0.0,0.0]}},**({"object_ids":[111,222]} if q==1 else {}),**({"stock_ids":stock_ids[q]} if q in stock_ids else {}))); log("-> %d ready (zone %s)"%(q,sv.get("zone")))
     if time.time()-last>5: last=time.time(); log('# %d kB, %d packets, %d pings'%(nbytes/1024,nframes,nping)); nping=nbytes=nframes=0
     with open(CMD,"rb") as f: f.seek(pos); new=f.read()
     pos+=len(new)
@@ -69,6 +70,15 @@ while True:
         if w[0]=="watch": watch.add(int(w[1])); continue
         if w[0]=='cap': cap[0]=open(w[1],'wb') if w[1]!='off' else (cap[0].close() if cap[0] else None); continue
         if w[0]=='stats': log('stats %s'%sorted(cnt.items())); cnt.clear(); continue
+        if w[0]=='unready': ctl(int(w[1]),"unready",reason="test"); ready.discard(int(w[1])); log("-> %s unready"%w[1]); continue
+        if w[0]=='ready': later.append((time.time(),int(w[1]),dict(save))); continue   # ready again, a new activation
+        if w[0]=='stockids':  # stockids <player> <ids, - for none>: the household inventory it reports when ready
+            stock_ids[int(w[1])]=[] if w[2]=="-" else [int(x) for x in w[2].split(",")]; log("   %s reports stock %s"%(w[1],w[2])); continue
+        if w[0]=='session':   # session <locked 0|1> <expected ids, - for none> <players still there, e.g. 1,2>
+            names={1:"Anna",2:"Ben"}; exp=[] if w[2]=="-" else [int(x) for x in w[2].split(",")]
+            there=[proto.PeerInfo(0,"Host")]+[proto.PeerInfo(int(x),names[int(x)]) for x in w[3].split(",") if x]
+            s.sendall(proto.json_frame(proto.KIND_SESSION, proto.Session(proto.ROLE_HOST,0,there,locked=w[1]=="1",expected=exp).to_obj()))
+            log("-> session locked=%s expected=%s players=%s"%(w[1],exp,w[3])); continue
         if w[1]=="drop":   # <player> drop <obj> x y z
             cmd(int(w[0]),wire.DROP_COMMAND,[wire.encode_drop(int(w[2]),[int(os.environ['HOME_ZONE']),0,1],[float(x) for x in w[3:6]]+[0.0,-0.382683,0.0,0.923880],0,None,0)]); continue
         if w[1].startswith('travel.'): cmd(int(w[0]),w[1],w[2:]); continue
