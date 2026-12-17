@@ -7,6 +7,8 @@ Quoted texts in “…” are the English texts of launcher and mod.
 - **Simulated:** in the real game on one PC; the host or the other players were imitated by a script.
 - **Real players:** several people, each with their own game. So far one round: Dec 15, three players over a tunnel, before
   the changes of Dec 16.
+- Dec 17, game 1.130.87: the simulated tests of travelling, windows of the host, buy mode at the host, loading anew and
+  the player role repeated with a new test save of the base game; all as before.
 - ✅ works, 🟡 partly (see the note), ❌ not yet: at most automatic tests. Numbers: the details under “Next”.
 
 | What | Simulated | Real players | Note |
@@ -30,9 +32,9 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Click on a Sim that somebody already controls | ❌ | ❌ | |
 | Job events: travelling along (7), report and medal, promotion (16, 166) | ❌ | ❌ | could not be reproduced |
 | The household loads by itself | 🟡 | ❌ | at the host; not with advertising in the menu, other resolutions or game versions |
-| Loading a household with a pack switched off | ❌ | ❌ | |
+| Loading a household with a pack switched off | 🟡 | ❌ | a save that needs a pack the game does not load: the game asks for a restart, the household does not load by itself |
 | Texts in the game in English and German | 🟡 | ❌ | console and hints: yes |
-| `bb.`/`build_buy.` commands and Create a Sim blocked for players | ❌ | ❌ | |
+| `bb.`/`build_buy.` commands and Create a Sim blocked for players | 🟡 | ❌ | the host refuses them; the player's own block only in automatic tests |
 | New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
 | Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
 | Lobby: mods the game could not load (8) | ✅ | ❌ | |

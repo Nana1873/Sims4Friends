@@ -47,7 +47,7 @@ bash tools/gametest/reload_test.sh
 ```
 
 - The game as host alone. The host quits its game in the middle of the round (without saving). Expected in the launcher's
-  log: “The host: game closed. Loading anew …”, then the end of the round; after
+  log: “The host left the round. Loading anew …”, then the end of the round; after
   `start` the game starts once more through Steam, the household loads by itself (`reload-2.png`).
 
 ## Mods that did not load

@@ -8,13 +8,14 @@ rm -f "$WORK/fh.log"; (python -B "$HERE/fakehost.py" "$M/sims4friends.json" "$WO
 t=0; until [ "$(grep -c "control.*assign" "$WORK/fh.log" 2>/dev/null)" -ge 2 ] 2>/dev/null || [ $t -gt 90 ]; do sleep 1; t=$((t+1)); done
 echo "players there: $(grep -c "control.*assign" "$WORK/fh.log" 2>/dev/null)"
 n0=$(wc -l < "$L"); ID=37180694367043999; Z=$HOME_ZONE; TURN="0.0,-0.382683,0.0,0.92388"
+AT=${BUY_AT:-490.6877,150.2508,475.2135}; TO=${BUY_TO:-491.0413,150.2508,479.1026}
 buy() { echo "1 sims4friends.buy $1" >> "$WORK/fcmd"; sleep 4; shot "$2"; }
 echo "watch $ID" >> "$WORK/fcmd"; echo "cap $(cygpath -m "$WORK")/buy-host-answer.bin" >> "$WORK/fcmd"; sleep 1
-buy "[[\"create\",$ID,443087,0,1,0],[\"place\",$ID,[$Z,0,1],[490.6877,150.2508,475.2135,$TURN],0,[0,0],0],[\"funds\",-160,5]]" buy-1
-buy "[[\"move\",$ID,[$Z,0,1],[491.0413,150.2508,479.1026,$TURN],0,[0,0],0]]" buy-2
-echo "2 sims4friends.buy [[\"move\",$ID,[$Z,0,1],[490.6877,150.2508,475.2135,$TURN],0,[0,0],0]]" >> "$WORK/fcmd"; sleep 4
+buy "[[\"create\",$ID,443087,0,1,0],[\"place\",$ID,[$Z,0,1],[$AT,$TURN],0,[0,0],0],[\"funds\",-160,5]]" buy-1
+buy "[[\"move\",$ID,[$Z,0,1],[$TO,$TURN],0,[0,0],0]]" buy-2
+echo "2 sims4friends.buy [[\"move\",$ID,[$Z,0,1],[$AT,$TURN],0,[0,0],0]]" >> "$WORK/fcmd"; sleep 4
 buy "[[\"store\",$ID,\"\"]]" buy-stored
-buy "[[\"create\",$ID,443087,0,1,0],[\"place\",$ID,[$Z,0,1],[490.6877,150.2508,475.2135,$TURN],0,[0,0],0],[\"take\",$ID]]" buy-taken
+buy "[[\"create\",$ID,443087,0,1,0],[\"place\",$ID,[$Z,0,1],[$AT,$TURN],0,[0,0],0],[\"take\",$ID]]" buy-taken
 buy "[[\"funds\",128,6],[\"destroy\",$ID]]" buy-3
 echo "cap off" >> "$WORK/fcmd"
 echo "1 sims4friends.buy [[\"create\",37180694367044111,443087,0,1,0],[\"funds\",-99999999,5]]" >> "$WORK/fcmd"; sleep 4
