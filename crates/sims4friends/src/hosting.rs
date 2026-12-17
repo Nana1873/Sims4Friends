@@ -257,6 +257,7 @@ fn lock_lobby(host: &Host, auto: Option<u8>) -> bool {
     }
     say(t!("The lobby is locked: nobody new joins, packs and save are fixed. Type “start” to begin."));
     let l = host.lobby();
+    lobby::pack_lines(&l).iter().for_each(say);
     let waiting: Vec<String> = l
         .players
         .iter()

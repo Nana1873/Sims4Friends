@@ -186,6 +186,7 @@ fn start_view_chooses_a_save_and_a_host() {
 fn lobby_of_the_host() {
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Host, 0, lobby(false, [Ready, Ready, Syncing]))));
     assert!(desk.shows("2 of 3 ready") && desk.shows("YOUR ADDRESS") && desk.shows("Lock lobby"));
+    assert!(desk.shows("Packs synced"));
     desk.picture("lobby-open");
     let g = desk.harness.state_mut();
     g.take(Event::Lobby { lobby: lobby(true, [Ready, Ready, Ready]), me: 0 });

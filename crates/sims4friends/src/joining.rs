@@ -716,6 +716,9 @@ impl Joiner<'_> {
                             self.start = None;
                             self.me.round_over();
                         }
+                        if l.locked && !self.lobby.locked {
+                            lobby::pack_lines(&l).iter().for_each(say);
+                        }
                         if l.save.is_some() {
                             sync.latest = l.save.clone();
                         }

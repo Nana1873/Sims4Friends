@@ -2,7 +2,7 @@
 //! join, settings) or the lobby; the dialogs on top.
 
 use super::checks;
-use super::state::{packs_off, shown_address, Dialog, Folder, Gui, Session, Tab};
+use super::state::{shown_address, Dialog, Folder, Gui, Session, Tab};
 use super::theme::{self, Cell, Icon, Note, Row, BAD, BODY, EDGE, GOOD, LINE, MUTED, SMALL, SOFT, WARN};
 use crate::packnames;
 use crate::play::RESUME;
@@ -153,6 +153,11 @@ fn installation(gui: &mut Gui, ui: &mut Ui, start: bool) {
         if let Some(first) = dots.first_mut() {
             *first = (WARN, t!("Game too old for {name}", name));
         }
+    }
+    // Which packs are off, and because of whom, is in the log (`lobby::pack_lines`).
+    let plan = gui.session.as_ref().and_then(|s| s.lobby.as_ref()?.packs.as_ref());
+    if plan.is_some_and(|plan| plan.complete) {
+        dots.push((GOOD, t!("Packs synced")));
     }
     let bad = dots.iter().any(|(c, _)| *c == BAD);
     let trouble = bad || dots.iter().any(|(c, _)| *c == WARN);
@@ -554,8 +559,8 @@ fn session_view(gui: &mut Gui, ctx: &Context) {
             match &s.lobby {
                 Some(l) => {
                     let rows: Vec<Row> = l.players.iter().map(|p| player_row(p, l, s)).collect();
-                    let head = [ts!("Player"), ts!("Status"), ts!("Save"), ts!("Packs off")];
-                    ui.scope(|ui| theme::table(ui, "players", &head, &[0.26, 0.32, 0.14, 0.28], &rows, None));
+                    let head = [ts!("Player"), ts!("Status"), ts!("Save")];
+                    ui.scope(|ui| theme::table(ui, "players", &head, &[0.36, 0.44, 0.20], &rows, None));
                 }
                 None => empty(ui, last.as_deref().unwrap_or(ts!("Preparing"))),
             }
@@ -592,16 +597,6 @@ fn session_facts(s: &Session, ui: &mut Ui) {
     let Some(l) = &s.lobby else { return };
     let save = l.save.as_ref().map_or(t!("no save"), |x| if x.name.is_empty() { x.slot.clone() } else { x.name.clone() });
     ui.add(egui::Label::new(RichText::new(save).font(theme::bold(BODY))).wrap());
-    let lines = match &l.packs {
-        Some(plan) => vec![
-            format!("{}: {}", t!("Packs on"), plan.enabled.len()),
-            format!("{}: {}", t!("Packs off"), packnames::list(&s.packs_off(), 6)),
-        ],
-        None => vec![format!("{}: {}", t!("Packs"), t!("not known yet"))],
-    };
-    for line in lines {
-        ui.add(egui::Label::new(RichText::new(line).color(SOFT)).wrap());
-    }
 }
 
 fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
@@ -624,11 +619,6 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
         save if lobby::has_save(p, save.as_ref()) => Cell::Mark(true, t!("yes")),
         _ => Cell::Mark(false, t!("no")),
     };
-    let off = match packs_off(Some(l), Some(p)) {
-        None => Cell::Soft(t!("unknown")),
-        Some(off) if off.is_empty() => Cell::Soft(t!("none")),
-        Some(off) => Cell::Packs(off.iter().map(|c| (c.clone(), packnames::name(c).to_string())).collect()),
-    };
     // Mods of another player the game could not load: a mark with the number.
     let name = match lobby::failed_mods(p).filter(|_| p.id != s.me) {
         Some(sentence) => {
@@ -637,13 +627,13 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
         }
         None => Cell::Strong(name),
     };
-    // That packs are only guessed is no news in the window; the state is in its column.
+    // That packs are only guessed is no news in the window.
     let shown = LobbyPlayer {
         detail: p.detail.split("; ").filter(|part| *part != lobby::PACKS_GUESSED).collect::<Vec<_>>().join("; "),
         ..p.clone()
     };
     let hint = lobby::remarks(&shown);
-    Row { cells: vec![name, status, save, off], hint }
+    Row { cells: vec![name, status, save], hint }
 }
 
 fn notes(s: &mut Session, ui: &mut Ui) {

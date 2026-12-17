@@ -52,7 +52,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 
 ## Next
 
-In this order. After a test also change the table above.
+In this order. After a test also change the table above, and the short list for players in `README.md` (“What works”).
 
 1. **Sim and world after travelling: a complete copy behind the loading screen.**
    - Host: keeps its Sim; to a player who reports its list of objects it sends, to that player only: deletion of everything

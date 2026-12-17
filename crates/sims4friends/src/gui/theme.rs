@@ -518,8 +518,6 @@ pub enum Cell {
     Bar(f32, String),
     /// Yes or no as a sign, with the word for screen readers.
     Mark(bool, String),
-    /// Packs as tiles: code and name.
-    Packs(Vec<(String, String)>),
 }
 
 pub struct Row {
@@ -635,19 +633,6 @@ pub fn table(ui: &mut Ui, id: &str, head: &[&str], widths: &[f32], rows: &[Row],
                     bar(ui, *share, label);
                 }
                 Cell::Mark(yes, label) => mark(ui, *yes, label),
-                Cell::Packs(packs) => {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let room = ((ui.available_width() + 4.0) / 34.0).floor().max(1.0) as usize;
-                    let shown = if packs.len() > room { room.saturating_sub(1) } else { packs.len() };
-                    for (code, name) in &packs[..shown] {
-                        own_tip |= pack_tile(ui, code, name, 30.0).hovered();
-                    }
-                    if packs.len() > shown {
-                        let rest: Vec<&str> = packs[shown..].iter().map(|(_, n)| n.as_str()).collect();
-                        let more = egui::Label::new(RichText::new(format!("+{}", packs.len() - shown)).color(SOFT)).selectable(false);
-                        own_tip |= ui.add(more).on_hover_text(rest.join(", ")).hovered();
-                    }
-                }
             });
         }
         // The row's own hint follows the pointer, and only one tooltip shows.

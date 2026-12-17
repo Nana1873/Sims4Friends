@@ -230,6 +230,8 @@
   " · no save": " · kein Spielstand",
   " · {count} packs for everybody": " · {count} Packs für alle",
   " (not known from everybody yet)": " (noch nicht von allen bekannt)",
+  "Packs synced: {on} on, {off} off.": "Packs abgeglichen: {on} an, {off} aus.",
+  "  {name} does not have: {packs}": "  {name} hat nicht: {packs}",
   " · packs not known yet": " · Packs noch unbekannt",
   "you": "du",
   "  {name}  {state}  Packs: {packs}": "  {name}  {state}  Packs: {packs}",

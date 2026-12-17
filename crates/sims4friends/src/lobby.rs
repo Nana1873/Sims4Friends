@@ -7,6 +7,8 @@ use sims4friends_lang::{received, t, wire};
 use sims4friends_net::host::LOST_TEXT;
 use sims4friends_proto::{Lobby, LobbyPlayer, LobbyReport, PlayerState, SaveRef, HOST_PEER};
 
+use crate::packnames;
+
 /// At most this many pack codes are named per player; the rest is a count.
 const PACKS_SHOWN: usize = 3;
 
@@ -281,6 +283,23 @@ fn pad(text: &str, width: usize) -> String {
     format!("{text}{}", " ".repeat(width.saturating_sub(len)))
 }
 
+/// For the log once the lobby is locked: how many packs are on, and whose
+/// missing packs switch others off for everybody.
+pub fn pack_lines(lobby: &Lobby) -> Vec<String> {
+    let Some(plan) = &lobby.packs else { return Vec::new() };
+    let known: Vec<(&str, &Vec<String>)> =
+        lobby.players.iter().filter_map(|p| Some((p.name.as_str(), p.packs.as_ref()?))).collect();
+    let off = plan.disabled_for(&known.iter().flat_map(|(_, owned)| owned.iter().cloned()).collect::<Vec<_>>());
+    let mut out = vec![t!("Packs synced: {on} on, {off} off.", on = plan.enabled.len(), off = off.len())];
+    for (name, owned) in known {
+        let missing: Vec<String> = off.iter().filter(|c| !owned.contains(c)).cloned().collect();
+        if !missing.is_empty() {
+            out.push(t!("  {name} does not have: {packs}", name, packs = packnames::list(&missing, missing.len())));
+        }
+    }
+    out
+}
+
 /// The lobby as text: a headline and one line per player. `me` marks this
 /// player's own line.
 pub fn render(lobby: &Lobby, me: u16) -> Vec<String> {
@@ -401,6 +420,24 @@ mod tests {
         own.mod_connected = false;
         own.in_world = true;
         assert_eq!(own.state(), PlayerState::Starting);
+    }
+
+    #[test]
+    fn the_log_names_whose_packs_are_missing() {
+        let mut l = lobby();
+        l.players[2].packs = Some(codes(&["EP01", "GP02", "SP03"]));
+        l.players[1].packs = Some(codes(&["EP01", "GP02", "EP05"]));
+        assert_eq!(
+            pack_lines(&l),
+            [
+                "Packs synced: 2 on, 2 off.".to_string(),
+                format!("  Hosti does not have: {}", packnames::name("EP05")),
+                format!("  Anna does not have: {}", packnames::name("SP03")),
+                format!("  Ben does not have: {}", packnames::name("EP05")),
+            ]
+        );
+        l.players.iter_mut().for_each(|p| p.packs = Some(codes(&["EP01", "GP02"])));
+        assert_eq!(pack_lines(&l), ["Packs synced: 2 on, 0 off."]);
     }
 
     #[test]

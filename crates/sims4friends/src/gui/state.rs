@@ -155,19 +155,11 @@ impl Session {
         (l.players.iter().filter(|p| lobby::is_ready(p, l.save.as_ref())).count(), l.players.len())
     }
 
-    /// Packs that stay off for at least one player.
-    pub fn packs_off(&self) -> Vec<String> {
-        let Some((l, plan)) = self.lobby.as_ref().and_then(|l| Some((l, l.packs.as_ref()?))) else { return Vec::new() };
-        let mut off: Vec<String> =
-            l.players.iter().filter_map(|p| p.packs.as_ref()).flat_map(|owned| plan.disabled_for(owned)).collect();
-        off.sort();
-        off.dedup();
-        off
-    }
-
     /// Packs that stay off for this player.
     pub fn my_packs_off(&self) -> Vec<String> {
-        packs_off(self.lobby.as_ref(), self.mine()).unwrap_or_default()
+        let plan = self.lobby.as_ref().and_then(|l| l.packs.as_ref());
+        let owned = self.mine().and_then(|p| p.packs.as_ref());
+        plan.zip(owned).map(|(plan, owned)| plan.disabled_for(owned)).unwrap_or_default()
     }
 
     /// Players the host's game waits for while the host is in the world.
@@ -179,11 +171,6 @@ impl Session {
         let ids = lobby::expected(l);
         l.players.iter().filter(|p| ids.contains(&p.id)).map(|p| p.name.clone()).collect()
     }
-}
-
-/// The packs `p` loses under the plan of `l`; `None` while unknown.
-pub fn packs_off(l: Option<&Lobby>, p: Option<&LobbyPlayer>) -> Option<Vec<String>> {
-    Some(l?.packs.as_ref()?.disabled_for(p?.packs.as_ref()?))
 }
 
 pub struct Gui {

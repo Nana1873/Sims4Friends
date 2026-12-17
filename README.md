@@ -1,137 +1,161 @@
 # Sims4Friends
 
-**Co-op multiplayer for The Sims 4**
+**Play The Sims 4 together.** One player hosts, up to eight others join and play along in the same household, each
+with a Sim of their own. On your home network, or over a tunnel such as WireGuard.
 
-Play The Sims 4 together, on your own network or through a tunnel such as **WireGuard**: one player hosts, up to eight
-others play along in the host's world. Unofficial, without accounts and without a server on the internet.
+No account, no server on the internet, free and open source. An unofficial fan project.
 
-- One program for everybody: `sims4friends.exe`. The mod for the game is inside it.
-- Everybody needs their own copy of the game. Game files are never changed or copied; only Steam or the EA App updates
-  the game.
-- Playing uses private addresses only, never the open internet. Only the search for a new version asks GitHub at the
-  start; you can switch it off under **Settings**.
+![The lobby: who is in and who is ready](docs/images/lobby.png)
 
-> **Playing together is still being built.** Talking, menus, time, money, movement and travelling together have worked with
-> three players. Buy mode for players is new and has only been tested with simulated players. Not for players yet: building
-> and Create a Sim. Everything else that is open is listed in [docs/OPEN.md](docs/OPEN.md). Back up your saves first.
+> **This is a test version.** The basics work with real players, other things are new or still missing:
+> see [What works](#what-works). Back up your saves before you play.
 
-The program is in English and German. It starts in the language of Windows; change it under **Settings**, or on the console
-with `--language en` or `--language de`. The texts in the game follow the launcher. Everybody can use their own language.
+[Download](https://github.com/Nana1873/Sims4Friends/releases) ·
+[What works](#what-works) · [Getting started](#getting-started) · [Network and privacy](#network-and-privacy) ·
+[Help](docs/HELP.md) · [What is new](CHANGELOG.md)
 
-## What you need
+## What it does
 
-- Windows 10 or 11 and The Sims 4 for PC, through Steam or the EA App, for everybody.
-- The same zip of Sims4Friends for everybody, unpacked into a folder of its own (not into the Mods folder).
-- All PCs in one network: at home, or connected by a tunnel such as WireGuard.
+You all play in the same world, at the same time. Everybody controls a Sim of the household on their own PC and sees what
+the others are doing. The world is the host's: the host's save, household and money.
 
-The program has no paid Windows certificate, so Windows may warn at the first start. Only use a zip from the releases of this project, or
-build it yourself (see below). When the firewall asks, allow private networks.
+Sims4Friends takes care of the rest. Before you start, it checks that everybody has the same game version, sorts out different
+packs, hands out the host's save and starts the game. It never changes or copies game files, and everybody needs their own
+copy of The Sims 4.
 
-## How it works
+## What works
+
+<table>
+<tr>
+<th width="33%" align="left">Works</th>
+<th width="33%" align="left">New</th>
+<th width="33%" align="left">Not possible yet</th>
+</tr>
+<tr>
+<td valign="top">
+<i>we have played with it</i>
+<ul>
+<li>Control your own Sim: talk, cook, play, use things</li>
+<li>Pause and change the speed</li>
+<li>Travel together</li>
+<li>Use your Sim's inventory</li>
+<li>Take photos and show them to the others</li>
+<li>Buy and sell furniture</li>
+<li>Play together with different packs (only those you all have are on)</li>
+<li>Save: the host saves for everybody</li>
+<li>Go on after somebody had to quit, with the newest save</li>
+</ul>
+</td>
+<td valign="top">
+<i>works in our tests, hardly played yet</i>
+<ul>
+<li>Move and turn furniture, hang it on the wall, put things on tables</li>
+<li>Use the household inventory</li>
+<li>Questions and windows only for the player whose Sim they are about</li>
+<li>Change the colour of furniture *</li>
+<li>Furnish at the same time *</li>
+<li>Talk to the same Sim without cutting each other off *</li>
+</ul>
+</td>
+<td valign="top">
+<i>what is still missing</i>
+<ul>
+<li>Build walls, floors and roofs (only the host can, the game is paused meanwhile)</li>
+<li>Create a Sim, change looks, outfits and tattoos (only the host can)</li>
+<li>Bring your own Sim along</li>
+<li>Be in different places: everybody is always on the same lot</li>
+</ul>
+</td>
+</tr>
+</table>
+
+\* From the next version on, not in 0.6.1.
+
+**Not tried yet:** going to work with another player's Sim, more than three people, very long evenings, Linux.
+
+## Getting started
+
+**You need**
+
+- Windows 10 or 11 and The Sims 4 on PC, from Steam or the EA App
+- the same [zip of Sims4Friends](https://github.com/Nana1873/Sims4Friends/releases) for everybody, unpacked into a
+  folder of its own (not the Mods folder)
+- one network for all PCs: at home, or a [tunnel such as WireGuard](docs/HELP.md#wireguard)
+
+Windows may warn at the first start, because the program has no paid certificate. When the firewall asks, allow private
+networks.
 
 **Host**
 
-1. Save in the game and quit the game.
+1. Start the game on your own and prepare a save to play in: one household with a Sim for everybody who plays along. Players cannot
+   create Sims themselves; if there are too few, they share them. Then save and quit the game.
 2. Open `sims4friends.exe`, choose the save under **Host a game**, then **Open lobby**.
-3. When somebody wants to join, click **Admit**. This holds until you close the lobby.
-4. When everybody is ready: **Lock lobby**, then **Start game**.
+3. Click **Admit** for everybody who wants to join.
+4. When all are ready: **Lock lobby**, then **Start game**.
 
-**Players**
+**Join**
 
-1. Open `sims4friends.exe`, pick the host from the list under **Join** or type in its IP address, then **Join**.
-2. Wait until the host admits you. The rest happens by itself: same version, mod and save.
+1. Open `sims4friends.exe`, pick the host under **Join** or type in the IP address, then **Join**.
+2. Wait until the host admits you. Version, mod and save are then set up for you, with a question where something is replaced.
 3. When the host starts, your game opens too and loads the household.
 
-If Steam asks something at the start, click "Continue". The host's game stays paused until everybody is in the world.
+With the EA App everybody starts the game themselves; Sims4Friends says when. The game stays paused until everybody is in
+the world.
 
-**If something breaks off during the round**
+Something does not work? Click **Check installation** in the window first, then see [Help](docs/HELP.md).
 
-- The connection drops while somebody is still loading: Sims4Friends reconnects by itself and the host's game waits.
-- The connection drops in the world: that player comes back as soon as everybody has loaded anew together.
-- Loading anew together, also when somebody's game has closed: the host saves and quits the game, the others quit without
-  saving. Once all games are closed, everybody gets the newest save, and the host clicks **Start game** again.
+## Your saves, packs and mods
 
-## Good to know
+- **Saves:** players get the host's save in a slot of its own. Your own saves are never overwritten.
+- **Packs:** what not everybody has stays off for the round. Things from those packs can disappear from the shared save, so a
+  copy is made first.
+- **Mods:** differences are shown. Nothing is copied unless you switch on “Copy missing mods from the host”. Only do that
+  for a host you trust.
+- **Other multiplayer mods** cannot run at the same time. They are moved aside after you are asked, and can be put back.
 
-- **Packs:** You play with the packs that everybody has. The others stay off for the round. Things from them can disappear
-  from the save, so a copy is made first in `Sims4Friends_Backups`.
-- **Save:** Players get it in a slot of its own; their own saves are never overwritten. When the host saves during the
-  round, the new state is handed out by itself.
-- **Game update:** If somebody has an older version, Sims4Friends asks, backs up the saves and starts the update in
-  Steam or the EA App.
-- **New version of Sims4Friends:** It is shown at the top of the window and only installed when you click it. Only versions
-  signed by the project are accepted. The host updates first.
-- **Different version of Sims4Friends:** The player takes over the host's version after being asked.
-- **Mods:** Differences are shown. “Copy missing mods from the host” takes them over;
-  replaced files are then in `Sims4Friends_Mod-Backups`. Only switch this on for a host you trust.
-- **Other multiplayer mods** are moved to the folder `Sims4Friends_disabled` after you are asked.
-  `sims4friends restore-mods` brings them back.
-- **EA App:** Here everybody starts the game themselves; Sims4Friends says when and how.
+## Network and privacy
 
-## WireGuard
+Your PCs talk to each other directly. There is no server of ours in between, and we get nothing from you: no accounts, no
+statistics.
 
-Sims4Friends uses the tunnel you already have. The search asks the addresses there that share their first three numbers
-with your own. If it finds nothing, type in the host's tunnel IP.
+- **The host gets** your name, your game version, your packs, what you do in the game, the photos you take there, and logs
+  and error reports for finding faults. Names of your mods can appear in those.
+- **You get** the host's save, the list of the host's mods and everything that happens in the world. Mods or
+  the host's version of Sims4Friends only if you agree.
+- **The internet** is only used to look for a new version on GitHub at the start. You can switch that off under **Settings**.
+- **Little traffic:** about 5 to 15 KB per second in a recorded round with three people, more while loading and travelling.
 
-- `ping <tunnel IP of the host>` must work from the player. If not: `AllowedIPs` must cover the whole tunnel network
-  (e.g. `10.8.0.0/24`), and a central WireGuard server must forward between the peers.
-- The host needs incoming TCP 27460, and UDP 27461 for the search. Nothing has to be forwarded on the router.
-- If the transfer of the save breaks off, set the MTU of the tunnel to 1280 for everybody.
+**Only play with people you trust, on a network you trust.** The host decides who comes in, but the data is not encrypted on
+its way; over WireGuard the tunnel does that. Anybody can choose any name, so compare the address when in doubt.
 
-## When something does not work
+<details>
+<summary>Ports, for firewall and tunnel</summary>
 
-First click **Check installation** in the window; Sims4Friends fixes most things there by itself.
+| Connection | Port | What for |
+|---|---|---|
+| Player to host | TCP 27460 | Everything in the round |
+| Searching for a host | UDP 27461 | The host's name, game version and number of players |
+| Program to game, on the same PC | TCP 27462 | Never leaves the PC |
 
-| What you see | What to do |
-|---|---|
-| Host not found or not reachable | Is the lobby open? The right address (LAN or tunnel)? Look at the host's firewall with “Check installation”. |
-| “The lobby is locked.” | Only those who were there when it was locked can come back in. Otherwise the host has to unlock it. |
-| “The Sims 4 is not running” | Check whether Steam is asking something or updating. Otherwise “Start again”. |
-| “The Sims 4 was not found” | Choose the game folder under “Settings”. |
-| Nothing is shared in the game | Restart the game; script mods must be allowed and other multiplayer mods off. |
-| `sims4friends.exe` is missing after an update | Rename `sims4friends.exe.old` to `sims4friends.exe`. |
+Only private addresses are accepted, never public ones. Nothing has to be forwarded on the router.
 
-Logs: `sims4friends-log.txt` next to the exe and `Mods\Sims4Friends\sims4friends_mod.log` in the Sims folder. During a round
-the host also gets those of the players, as `sims4friends-log-from-<name>.txt`.
+</details>
 
-## Security
+## For developers
 
-Meant for friends on your own LAN or tunnel, not for networks of strangers or open Wi-Fi.
-
-- The host decides who comes in. Anybody can pick any name, so compare the address when in doubt. Whoever is in gets the
-  save.
-- The data crosses the network unencrypted. Somebody listening there can see it and pose as an admitted player. Over
-  WireGuard the tunnel encrypts it.
-- Players are asked before they take over the host's program. Only agree if it really is your host.
-
-## Console
-
-Everything also works without the window:
-
-```
-sims4friends host --name Anna
-sims4friends join 192.168.1.22 --name Ben
-```
-
-In the host's console `help` shows the commands (`admit`, `lock`, `start` …). With
-`--code <room code>` whoever knows the code comes in without being asked about. All commands and options:
-`sims4friends --help`, `sims4friends host --help`.
-
-## Building from source
+Launcher in Rust (`crates/`), mod in Python (`mod/`).
 
 ```
 cargo build --release -p sims4friends
 cargo test --workspace
-cd mod && python -I -B -m unittest discover -s tests
 ```
 
-The program is then in `target\release\sims4friends.exe`. If the linker fails with `LNK1104`, the path is too long; build with
-`--target-dir C:\t` then. Structure: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), mod: [mod/README.md](mod/README.md).
+[Architecture](docs/ARCHITECTURE.md) · [The mod](mod/README.md) · [Open points](docs/OPEN.md) ·
+[Goals](docs/SYNC_REQUIREMENTS.md) · [Facts about the game](docs/GAME_API.md)
 
 ## License
 
-[GPL-3.0-or-later](LICENSE): you may use, change and pass it on. Whoever passes on Sims4Friends or a changed version must
-provide the source code under the same license.
+[GPL-3.0-or-later](LICENSE): you may use, change and pass it on; whoever passes it on must provide the source code under the
+same license.
 
-Unofficial fan project, not by Electronic Arts or Maxis. The Sims is a trademark of Electronic Arts. Every player needs
-their own copy of the game.
+Not by Electronic Arts or Maxis. The Sims is a trademark of Electronic Arts.
