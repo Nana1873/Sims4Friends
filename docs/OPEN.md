@@ -80,8 +80,6 @@ In this order. After a test also change the table above, and the short list for 
 5. **Saving** stops everybody for 1–5 s (trips 1–3 s, by hand 4.6 s). That the players log the pause as “the host saved”
    has not been seen in the game.
 6. **Packs**
-   - First start of the round on Dec 17: the host's game reported only 70 packs (see “Known bugs”). Before that a player's
-     first start once reported none at all; its log now reaches the host.
    - A pack bought since the game last reported its packs stays off in the first round, even if everybody has it
      (`play::packs_to_switch_off`); from the next round on it counts.
    - Packs without a name in `packnames.rs` (kits from SP21 on, every new pack) are shown as their code.
@@ -124,9 +122,10 @@ Seen by real players on Dec 17 (0.6.1), still open:
   seconds after the click a newer save of the host arrived, with the request to load anew; whether that got in the way is not
   settled. Since then the launcher keeps watching until the household is there and clicks again if the menu comes back (so far
   the first click was always enough). With `-v` its log has a line “after the click: …” for every change of the picture.
-- First start of the round: the host's game reported only 70 packs (without EP15 to EP21 and SP46 and up) although just five
-  were switched off; 111 at the next start, with the same options. The household did not load, both started again. Why the
-  game left them out is not in the log, and the launcher said nothing about it.
+- The game sometimes starts without some of its packs, also without Sims4Friends (so the host player). On Dec 17 the host's
+  game reported only 70 (without EP15 to EP21 and SP46 and up) although just five were switched off; 111 at the next start.
+  The household did not load. Starting again helps. The launcher said nothing: it only warns if at least half of the packs
+  are gone (`OwnPacks::sudden_loss`).
 - Orders of several players for Sims in one conversation wait for each other (GAME_API 5). Only seen with simulated players;
   a chat ordered before the Sims stand together can still come after an order the other player gives in that moment.
 

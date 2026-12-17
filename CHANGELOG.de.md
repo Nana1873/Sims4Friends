@@ -3,6 +3,30 @@
 The German texts for the update hint in the launcher (`tools/signing.py`), from 0.5.2 on. The changelog itself is
 `CHANGELOG.md`.
 
+## 0.6.2 – 2026-12-17
+
+Alle Mitspieler brauchen dieselbe Zip.
+
+### Neu
+- Mitspieler können im Kaufmodus Möbel umfärben.
+- Wer mit einem beschäftigten Sim reden will, wartet auf ihn, und ein Befehl bricht nicht mehr ab, was ein anderer noch
+  sagen wollte.
+- Was vor dem Spielen behoben werden muss, steht oben im Fenster, mit einem Knopf für alles.
+- Die Lobby sagt nur noch, dass die Packs abgeglichen sind. Welche aus sind und wem sie fehlen, steht im Protokoll, sobald
+  die Lobby gesperrt ist.
+
+### Behoben
+- Haben zwei Spieler dasselbe Möbelstück in der Hand, wird es nicht mehr unsichtbar: Es fällt dem einen aus der Hand und
+  steht dort, wo der andere es hingestellt hat.
+- Die Frage, ob ein Sim etwas mag, geht an den Spieler dieses Sims.
+- Die Reisekarte des Hosts hält das Spiel nicht mehr für alle an.
+- Der Haushalt lädt zuverlässiger von selbst: Kommt das Hauptmenü zurück, klickt Sims4Friends noch einmal.
+
+### Bekannt
+- Die Änderungen im Spiel sind bisher nur mit nachgestellten Mitspielern getestet.
+- Während der Host baut, ist das Spiel weiterhin für alle pausiert.
+- Ein neu gekauftes Pack bleibt in der ersten Runde aus, auch wenn alle es haben.
+
 ## 0.6.1 – 2026-12-17
 
 Alle Mitspieler brauchen dieselbe Zip.

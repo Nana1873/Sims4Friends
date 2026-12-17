@@ -3,6 +3,29 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.6.2 – 2026-12-17
+
+All players need the same zip.
+
+### New
+- Players can change the colour of furniture in buy mode.
+- Talking to a Sim that is busy waits for it, and an order no longer cuts off what another player still wants to say.
+- What has to be fixed before playing stands at the top of the window, with a button for all of it.
+- The lobby only says that the packs are synced. Which are off, and who does not have them, is in the log once the lobby is
+  locked.
+
+### Fixed
+- If two players have hold of the same piece of furniture, it no longer turns invisible: it falls out of one player's hand
+  and stands where the other one put it.
+- The question whether a Sim likes something goes to the player of that Sim.
+- The host's travel map no longer stops the game for everybody.
+- The household loads by itself more reliably: if the main menu comes back, Sims4Friends clicks again.
+
+### Known
+- The changes in the game have only been tested with simulated players so far.
+- While the host builds, the game is still paused for everybody.
+- A pack bought recently stays off in the first round, even if everybody has it.
+
 ## 0.6.1 – 2026-12-17
 
 All players need the same zip.

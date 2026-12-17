@@ -3178,7 +3178,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "sims4friends"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "sims4friends-doctor"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "anyhow",
  "log",
@@ -3217,7 +3217,7 @@ dependencies = [
 
 [[package]]
 name = "sims4friends-lang"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde_json",
  "windows-sys 0.59.0",
@@ -3225,7 +3225,7 @@ dependencies = [
 
 [[package]]
 name = "sims4friends-net"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "anyhow",
  "if-addrs",
@@ -3242,7 +3242,7 @@ dependencies = [
 
 [[package]]
 name = "sims4friends-proto"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "getrandom 0.2.17",
  "hmac",

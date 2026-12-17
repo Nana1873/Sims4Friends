@@ -49,9 +49,9 @@ copy of The Sims 4.
 <td valign="top">
 <ul>
 <li>Questions and windows only for the player whose Sim they are about</li>
-<li>Change the colour of furniture&nbsp;*</li>
-<li>Furnish at the same time&nbsp;*</li>
-<li>Talk to the same Sim without cutting each other off&nbsp;*</li>
+<li>Change the colour of furniture</li>
+<li>Furnish at the same time</li>
+<li>Talk to the same Sim without cutting each other off</li>
 </ul>
 </td>
 <td valign="top">
@@ -64,8 +64,6 @@ copy of The Sims 4.
 </td>
 </tr>
 </table>
-
-\* From the next version on, not in 0.6.1.
 
 **Not tried yet:** going to work with another player's Sim, more than three people, very long evenings, Linux.
 
