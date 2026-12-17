@@ -820,6 +820,7 @@ class HostTest(HostCase):
         fake.zone.is_zone_shutting_down = True
         fake.tick()
         self.assertEqual([p for p, _m in self.link.controls(kind="host_away")], [3])
+        self.assertFalse(self.rt.mod_state()[5])                     # a travel: the round goes on
         self.link.take()
         fake.zone = sys.modules["zone"].Zone(78)
         fake.finish_loading()
@@ -837,6 +838,18 @@ class HostTest(HostCase):
         self.assertEqual(dict((p, m["sim_id"]) for p, m in assigned), sims)   # each keeps its sim
         self.assertEqual([m["dirty"] for _p, m in assigned], [False, False])   # and is not warned
         self.assertEqual(self.link.controls(kind="refused"), [])
+
+    def test_the_host_back_in_the_main_menu_tells_its_launcher(self):
+        fake = self.fake
+        self.become_host(ready=(1,))
+        self.assertFalse(self.rt.mod_state()[5])
+        fake.zone.is_zone_shutting_down = True
+        fake.tick()
+        self.assertTrue(self.rt.mod_state()[5])                      # no travel: everybody loads anew
+        fake.zone = sys.modules["zone"].Zone(78)
+        fake.finish_loading()
+        fake.tick()
+        self.assertFalse(self.rt.mod_state()[5])                     # in a world again
 
     def test_a_player_who_does_not_arrive_can_be_left_behind(self):
         fake = self.fake
@@ -2740,6 +2753,15 @@ class ClientTest(GameCase):
         self.assertEqual(fake.sent, [(1, VIEW, b"client-delete")])
         self.assertFalse(self.rt.client.active)
 
+    def test_a_player_back_in_the_main_menu_tells_its_launcher(self):
+        fake = self.fake
+        self.become_client()
+        self.assertTrue(self.rt.client.active)
+        fake.zone.is_zone_shutting_down = True
+        fake.tick()
+        self.assertTrue(self.rt.mod_state()[5])
+        self.assertEqual([m["reason"] for _p, m in self.link.controls(0, "unready")], ["left the world"])
+
     def test_the_player_travels_along_with_the_host(self):
         fake = self.fake
         self.become_client()
@@ -2760,6 +2782,7 @@ class ClientTest(GameCase):
         self.assertFalse(self.noted("not the same"))
         fake.zone.is_zone_shutting_down = True
         fake.tick()
+        self.assertFalse(self.rt.mod_state()[5])                     # a travel: the round goes on
         self.link.take()
         fake.zone = sys.modules["zone"].Zone(78)
         fake.finish_loading()

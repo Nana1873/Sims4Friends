@@ -641,6 +641,7 @@ impl Joiner<'_> {
                                 self.launched = false;
                                 self.own.no_game = false;
                                 self.own.game_closed = false;
+                                self.own.left_world = false;
                                 pending_start = self.start.clone();
                             } else {
                                 say(t!("The game is running already or being started."));
@@ -744,6 +745,7 @@ impl Joiner<'_> {
                                 self.game.begin(false);
                                 self.own.no_game = false;
                                 self.own.game_closed = false;
+                                self.own.left_world = false;
                             }
                             pending_start = None;
                         }
@@ -756,6 +758,7 @@ impl Joiner<'_> {
                             self.starts.new_round();
                             self.own.no_game = false;
                             self.own.game_closed = false;
+                            self.own.left_world = false;
                             pending_start = None;
                             say(t!("The game is closed for everybody and the newest save is here. The host starts again in a moment."));
                         }
@@ -814,6 +817,7 @@ impl Joiner<'_> {
                         log::debug!("mod state: in world {}, slot {:?}, packs {:?}", state.in_world, state.slot_name, state.packs);
                         self.own.in_world = state.in_world;
                         self.was_in_world |= state.in_world;
+                        self.own.left_world = state.left_world && self.was_in_world;
                         autoload::reported(&state);
                         play::failed_mods(&mut self.own.failed_mods, state.failed_mods);
                         if let Some(reported) = state.packs {

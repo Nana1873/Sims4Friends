@@ -124,11 +124,12 @@ def mod_hello_frame(mod_version, game_version, token):
     )))
 
 
-def mod_state_frame(in_world, slot_name="", packs=None, loading=None, failed_mods=()):
+def mod_state_frame(in_world, slot_name="", packs=None, loading=None, failed_mods=(), left_world=False):
     """Mod -> launcher (Rust struct ModState). packs: list of codes like
     'EP01' as the running game reports them, or None if unknown.
     loading: the answer to Session.resume, left out until there is one.
-    failed_mods: script mods the game could not load, left out if there are none."""
+    failed_mods: script mods the game could not load, left out if there are none.
+    left_world: the game left the shared world without travelling (main menu), left out if not."""
     fields = [
         ("in_world", bool(in_world)),
         ("slot_name", str(slot_name or "")),
@@ -138,6 +139,8 @@ def mod_state_frame(in_world, slot_name="", packs=None, loading=None, failed_mod
         fields.append(("loading", bool(loading)))
     if failed_mods:
         fields.append(("failed_mods", [str(m) for m in failed_mods]))
+    if left_world:
+        fields.append(("left_world", True))
     return json_frame(KIND_MOD_STATE, _ordered(fields))
 
 

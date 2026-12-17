@@ -696,6 +696,10 @@ pub struct ModState {
     /// Script mods (file names) the running game could not load completely.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed_mods: Vec<String>,
+    /// The game left the shared world without travelling: main menu (or
+    /// quitting). Mid-round everybody loads anew then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_world: bool,
 }
 
 /// Contents of `Mods/Sims4Friends/sims4friends.json`, written by the launcher, read by the mod.

@@ -19,17 +19,17 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Travelling together | ✅ | ✅ | |
 | Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods, inventory, relationships |
 | Windows of the host do not stop the world (2) | ✅ | ❌ | |
-| Somebody quits and does not hold up the others (2) | ❌ | ❌ | |
+| Somebody quits and does not hold up the others (2) | ✅ | ❌ | |
 | Loading anew together in the middle of a round (2) | 🟡 | ❌ | only the host alone |
 | Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | ❌ | |
 | Buy mode: objects only the host knows (3) | 🟡 | ❌ | not those standing on furniture |
 | Household inventory, also for whoever was still loading (3) | ✅ | ❌ | |
-| Household inventory after travelling (3) | ❌ | ❌ | |
+| Household inventory after travelling (3) | 🟡 | ❌ | at the host; not what the player's game makes of it |
 | Undoing a sale: quality and contents come back (3) | 🟡 | ❌ | only a rug |
 | Two players at the same object (3) | ❌ | ❌ | only possible with real players |
 | Windows only at the player they concern | 🟡 | ❌ | choosing a trip: yes. Not: photo, notebook, spellbook, university enrollment, action plans |
 | Windows go to whoever last gave the Sim an order | ❌ | ❌ | |
-| Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | ❌ | ❌ | |
+| Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | 🟡 | ❌ | questions for a player not in the world yet: yes; Sim bar and queues not looked at |
 | Click on a Sim that somebody already controls | ❌ | ❌ | |
 | Job events: travelling along (7), report and medal, promotion (16, 166) | ❌ | ❌ | could not be reproduced |
 | The household loads by itself | 🟡 | ❌ | at the host; not with advertising in the menu, other resolutions or game versions |
@@ -65,7 +65,10 @@ In this order. After a test also change the table above.
      pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
    - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
      waited for (lobby: “Game closed” instead of “Game not running”). Nobody waits for a player who left the session or
-     lost the connection either; its open windows go to the host player at once. Checked in the launcher test only.
+     lost the connection either; its open windows go to the host player at once. Checked in the launcher test and
+     simulated in the game (`tools/gametest/quit_test.sh`, Dec 17). Back to the main menu in the middle of the round
+     counts the same (the mod tells a travel apart): checked in the game for the host (`tools/gametest/menu_test.sh`,
+     Dec 17), for a player in the launcher test only.
    - A lost connection in the middle of the round counts like a closed game: everybody loads anew together (below). The
      player is refused until the round is over (its launcher keeps trying), then comes back with the newest save.
      Checked in the launcher test only.
@@ -116,7 +119,8 @@ In this order. After a test also change the table above.
      changes at once. An object taken out, or brought back by undoing a sale, gets its saved state. Open: whether
      quality and contents really come back (only checked with a rug and unit tests). What changed while a player was loading,
      travelling or away it gets when it becomes ready (it reports its list, the host sends the difference). Checked in the
-     game (Dec 16) on both sides, right after the loading screen too; not yet after travelling.
+     game (Dec 16) on both sides, right after the loading screen too; after travelling at the host
+     (`tools/gametest/stock_test.sh`, Dec 17).
    - Open: the price comes from the player (the host does not check it); walls and floors (at the very end); moving an object
      a Sim is using (the host resets it, the Sim stands up).
 4. **Menus at the player** (Dec 15): click to menu mostly 150–500 ms, outliers 1–3 s; the time is `interactions.choices` in

@@ -25,6 +25,8 @@ pub struct OwnLine {
     pub no_game: bool,
     /// ... and it had been running before: closed or crashed.
     pub game_closed: bool,
+    /// The game runs, but left the round's world without travelling (main menu).
+    pub left_world: bool,
     /// Packs this player owns.
     pub packs: OwnPacks,
     /// SHA-256 of the shared save as it is in place here; empty if none.
@@ -92,6 +94,10 @@ pub const NO_GAME: &str = "Game not running";
 /// Comes first instead when that game had been running: nobody waits for it.
 // lang: "Game closed"
 pub const GAME_CLOSED: &str = "Game closed";
+/// Comes first when the game went back to the main menu in the middle of the
+/// round: nobody waits for it, everybody loads anew.
+// lang: "Back in the main menu"
+pub const LEFT_WORLD: &str = "Back in the main menu";
 /// In the detail of a player whose packs are only known from the folders.
 // lang: "Packs only guessed from the folders"
 pub const PACKS_GUESSED: &str = "Packs only guessed from the folders";
@@ -124,6 +130,8 @@ impl OwnLine {
         let mut detail: Vec<&str> = Vec::new();
         if self.no_game && self.state() == PlayerState::Starting {
             detail.push(if self.game_closed { GAME_CLOSED } else { NO_GAME });
+        } else if self.left_world && self.state() == PlayerState::InGame {
+            detail.push(LEFT_WORLD);
         }
         if self.packs.is_guess() {
             detail.push(PACKS_GUESSED);
@@ -173,8 +181,9 @@ pub fn ready_clients(lobby: &Lobby) -> usize {
 }
 
 /// The players the host's game has to wait for: everybody in the locked
-/// lobby who is not in the world yet, but not who closed the game or left
-/// the session: nobody waits for that (user, 15.12. and 16.12.); whoever comes
+/// lobby who is not in the world yet, but not who closed the game, went back
+/// to the main menu or left the session: nobody waits for that (user, 15.12.,
+/// 16.12. and 17.12.); whoever comes
 /// back loads anew anyway. A game that never came up yet (Steam asks, slow
 /// start) is still waited for. Nobody while the lobby is open.
 pub fn expected(lobby: &Lobby) -> Vec<u16> {
@@ -185,9 +194,15 @@ pub fn expected(lobby: &Lobby) -> Vec<u16> {
         .players
         .iter()
         .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld)
-        .filter(|p| !p.detail.starts_with(GAME_CLOSED) && p.detail != sims4friends_net::host::LOST_TEXT)
+        .filter(|p| !left_round(p))
         .map(|p| p.id)
         .collect()
+}
+
+/// `p` closed the game, went back to the main menu or lost the connection:
+/// its world is not the round's any more.
+pub fn left_round(p: &LobbyPlayer) -> bool {
+    p.detail.starts_with(GAME_CLOSED) || p.detail.starts_with(LEFT_WORLD) || p.detail == sims4friends_net::host::LOST_TEXT
 }
 
 pub fn state_text(state: PlayerState) -> String {
@@ -369,6 +384,11 @@ mod tests {
         let own = OwnLine { packs: OwnPacks { confirmed: Some(Vec::new()), guessed: Vec::new() }, ..Default::default() };
         assert_eq!(own.report().detail, "");
         assert_eq!(own.report().packs, Some(Vec::new()), "base game only is a known list");
+        // Back in the main menu: said first, only while the game runs there.
+        let mut own = OwnLine { mod_connected: true, left_world: true, note: "x".into(), ..own };
+        assert_eq!(own.report().detail, "Back in the main menu; x");
+        own.in_world = true;
+        assert_eq!(own.report().detail, "x");
     }
 
     #[test]
@@ -432,6 +452,15 @@ mod tests {
             name: "Off".into(),
             state: PlayerState::Starting,
             detail: GAME_CLOSED.into(),
+            ..Default::default()
+        });
+        assert_eq!(expected(&l), vec![1]);
+        // Back in the main menu in the middle of the round: the others go on too.
+        l.players.push(LobbyPlayer {
+            id: 7,
+            name: "Menu".into(),
+            state: PlayerState::InGame,
+            detail: LEFT_WORLD.into(),
             ..Default::default()
         });
         assert_eq!(expected(&l), vec![1]);

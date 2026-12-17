@@ -50,6 +50,31 @@ bash tools/gametest/reload_test.sh
   log: “The host left the round. Loading anew …”, then the end of the round; after
   `start` the game starts once more through Steam, the household loads by itself (`reload-2.png`).
 
+## Somebody quits, questions wait
+
+```
+bash tools/gametest/quit_test.sh
+bash tools/gametest/stock_test.sh
+```
+
+- `quit_test.sh`: The game as host, two simulated players in a locked lobby (`fakehost.py` plays their launcher:
+  `session`, `unready`, `ready`). A window goes to Anna; while she is away it waits (“window no. … waits for Anna”) and
+  comes back to her (“again to Anna”); when she leaves the session the host player gets it (“taken over”) and nobody
+  waits for her. Then she is expected again: “Game paused: waiting for Anna”, then lifted.
+- `stock_test.sh`: Ben puts a sofa into the household inventory, then everybody travels; Anna reports an old list
+  (`stockids`). Expected: “household inventory of Anna differs”, “1 in, 1 out” and the `stock` message to her
+  (`fh.log`: “<- 1 stock in [...] gone [111]”).
+
+## Main menu in the middle of the round
+
+```
+bash tools/gametest/menu_test.sh
+```
+
+The game as host alone through the real launcher. A travel typed in the cheat console must not make everybody load
+anew; going back to the main menu without saving must (“The host left the round. Loading anew”), and quitting the game
+from there ends the round. Clicks for 2560x1440 with the game in German.
+
 ## Mods that did not load
 
 By hand, in the main menu, without a save: put a `.ts4script` with a module that fails on purpose into the Mods folder

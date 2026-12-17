@@ -942,6 +942,44 @@ fn a_lost_connection_mid_round_loads_everybody_anew() {
     assert_eq!(host.stop(), 0, "{}", host.output());
 }
 
+/// Back to the main menu in the middle of the round counts like a closed game
+/// (user, 17.12.): nobody waits for the player, everybody loads anew. A travel
+/// (out of the world without `left_world`) does not.
+#[test]
+fn the_main_menu_mid_round_loads_everybody_anew() {
+    let host_fx = Fixture::new(V_NEW);
+    let shared = host_fx.saves().join("Slot_00000002.save");
+    write(&shared, &noise(60_000, 45));
+    let (mut host, port) = start_host(&host_fx, "Hosti", "code", &["--auto-lock", "1", "--auto-start", "--save", "Slot_00000002"]);
+    let mut host_mod = FakeMod::connect(&host_fx);
+    let anna_fx = Fixture::new(V_NEW);
+    let mut anna = start_client(&anna_fx, "Anna", "code", port, &[]);
+    host.wait_line("Start! All players get the start signal now.");
+    anna.wait_line("The host starts the game.");
+    host_mod.send_state(&in_world(&[]));
+    let anna_mod = FakeMod::connect(&anna_fx);
+    anna.wait_line("The mod in the game is connected");
+    anna_mod.send_state(&in_world(&[]));
+    host_mod.wait_session(|s| s.locked && s.expected.is_empty());
+
+    // A travel: out of the world for a moment, waited for, no reload.
+    anna_mod.send_state(&sims4friends_proto::ModState { in_world: false, ..in_world(&[]) });
+    host_mod.wait_session(|s| s.expected == vec![1]);
+    anna_mod.send_state(&in_world(&[]));
+    host_mod.wait_session(|s| s.expected.is_empty());
+
+    // The main menu: not waited for, everybody loads anew.
+    anna_mod.send_state(&sims4friends_proto::ModState { in_world: false, left_world: true, ..in_world(&[]) });
+    host.wait_line("Anna left the round. Loading anew: please save in the game and close it.");
+    host_mod.wait_session(|s| s.expected.is_empty());
+    assert!(!host.output().contains("Hosti left the round"), "{}", host.output());
+    drop(anna_mod);
+    drop(host_mod);
+    host.wait_line("The game is closed for everybody and the newest save is handed out. Type “start” to go on.");
+    assert_eq!(anna.stop(), 0, "{}", anna.output());
+    assert_eq!(host.stop(), 0, "{}", host.output());
+}
+
 /// A locked lobby lets nobody new in, but a player who was there and lost the
 /// connection gets back in under the same id. A start is not repeated while
 /// the game runs, `--no-launch` starts nothing, and packs switched off for the

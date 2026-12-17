@@ -96,6 +96,7 @@ class Runtime(object):
         self.link_up = False
         self.world_ready = False
         self.world_left_at = None   # time.time() of the last world loss, for the load time in the log
+        self.left_world = False     # the shared world was left without travelling (main menu), ModState.left_world
         self.world_ready_at = None
         self.zone_id = None
         self.world_ran = False       # local clock seen running since the world was loaded
@@ -233,6 +234,7 @@ class Runtime(object):
             return   # the game may run this more than once per zone
         self.zone_id = zone_id
         self.world_ready = True
+        self.left_world = False
         self._drop_loader()
         self.world_ran = False
         self.host.skipped.clear()    # sims4friends.go holds until here, in every role
@@ -420,11 +422,12 @@ class Runtime(object):
     # ------------------------------------------------------------ mod state
 
     def mod_state(self):
-        """(in_world, slot_name, packs, loading, failed_mods) as the launcher gets it in ModState."""
+        """(in_world, slot_name, packs, loading, failed_mods, left_world) as the launcher gets it in ModState."""
         slot = ""
         if self.world_ready:
             slot = self.hooks.save_info().get("slot_name") or ""
-        return (self.world_ready, slot, self.hooks.running_packs(), self.loading, self.scripts.failed())
+        return (self.world_ready, slot, self.hooks.running_packs(), self.loading, self.scripts.failed(),
+                self.left_world and not self.world_ready)
 
     def _send_mod_state(self):
         """Sends ModState if it differs from the last one the launcher got.
@@ -860,6 +863,9 @@ class HostCtl(object):
             "again " + str(wanted) if done else "%s cannot be set" % wanted, now))
 
     def on_world_lost(self):
+        # Without a travel of the host the round's world is gone for good (main
+        # menu): its launcher has everybody load anew (user, 17.12.).
+        self.rt.left_world = self.travel is None
         # Travel, main menu, quit. Nothing of the teardown is streamed, and
         # every player is told: without this they would stay frozen and
         # muted, with their commands silently dropped. Players who travel
@@ -2068,7 +2074,10 @@ class ClientCtl(object):
         self._activate()
 
     def on_world_lost(self):
-        # Travel, main menu, shutdown: everything local again at once.
+        # Travel, main menu, shutdown: everything local again at once. Still
+        # active only without the host's travel (_travel deactivates first):
+        # then the round's world is gone for good and everybody loads anew.
+        self.rt.left_world = self.active
         self.deactivate("left the world")
 
     def _activate(self, early=False):

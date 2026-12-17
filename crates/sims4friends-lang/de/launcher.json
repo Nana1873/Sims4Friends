@@ -237,6 +237,7 @@
   "  Save: no": "  Spielstand: nein",
   "Game not running": "Spiel läuft nicht",
   "Game closed": "Spiel beendet",
+  "Back in the main menu": "Zurück im Hauptmenü",
   "Packs only guessed from the folders": "Packs nur aus den Ordnern geschätzt",
   "The game runs without {count} of your packs: {packs}. Please do not save, or their content is lost from the save. Close the game and check whether the packs are still installed.": "Das Spiel läuft ohne {count} deiner Packs: {packs}. Bitte nicht speichern, sonst gehen ihre Inhalte im Spielstand verloren. Beende das Spiel und prüfe, ob die Packs noch installiert sind.",
   "The running game has packs on that not everybody in this round has: {packs}. That can get the round out of sync. Please close it without saving and start again without these packs.": "Im laufenden Spiel sind Packs an, die in dieser Runde nicht alle haben: {packs}. Das kann die Runde auseinanderlaufen lassen. Bitte ohne zu speichern beenden und ohne diese Packs neu starten.",

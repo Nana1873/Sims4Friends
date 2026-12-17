@@ -190,14 +190,14 @@ impl Reload {
     }
 }
 
-/// Who closed the game or lost the connection in the middle of the round, in
+/// Who closed the game, went back to the main menu or lost the connection in the middle of the round, in
 /// English for the others; `None` while nobody did or nobody reached the world yet.
 fn left_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: bool) -> Option<String> {
     if !hl.started || !hl.in_world_seen {
         return None;
     }
     let mut who: Vec<String> = Vec::new();
-    if hl.own_was_in_world && !running {
+    if hl.own_was_in_world && (!running || hl.own.left_world) {
         who.push(wire!("The host"));
     }
     // A lost connection counts as well: whoever comes back has a world that
@@ -206,7 +206,7 @@ fn left_mid_round(hl: &HostLobby, lobby: &sims4friends_proto::Lobby, running: bo
         lobby
             .players
             .iter()
-            .filter(|p| p.id != HOST_PEER && (p.detail.starts_with(lobby::GAME_CLOSED) || p.detail == sims4friends_net::host::LOST_TEXT))
+            .filter(|p| p.id != HOST_PEER && lobby::left_round(p))
             .map(|p| p.name.clone()),
     );
     (!who.is_empty()).then(|| who.join(", "))
@@ -223,6 +223,7 @@ fn end_round(host: &Host, hl: &mut HostLobby) {
     hl.game.begin(false);
     hl.own.no_game = false;
     hl.own.game_closed = false;
+    hl.own.left_world = false;
     hl.in_world_seen = false;
     hl.own_was_in_world = false;
     host.set_host_report(hl.own.report());
@@ -1043,6 +1044,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                     log::debug!("mod state: in world {}, slot {:?}, packs {:?}", state.in_world, state.slot_name, state.packs);
                     hl.own.in_world = state.in_world;
                     hl.own_was_in_world |= state.in_world && hl.started;
+                    hl.own.left_world = state.left_world && hl.own_was_in_world;
                     autoload::reported(&state);
                     play::failed_mods(&mut hl.own.failed_mods, state.failed_mods);
                     if let Some(reported) = state.packs {
@@ -1088,6 +1090,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                                     hl.game.begin(false);
                                     hl.own.no_game = false;
                                     hl.own.game_closed = false;
+                                    hl.own.left_world = false;
                                     hl.in_world_seen = false;
                                     hl.own_was_in_world = false;
                                     set_reload(&mut hl, &host, None);
@@ -1107,6 +1110,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                                 start_here(app, host.lobby().packs.as_ref(), &mut hl, &offer, args.no_launch);
                                 hl.own.no_game = false;
                                 hl.own.game_closed = false;
+                                hl.own.left_world = false;
                                 host.set_host_report(hl.own.report());
                             }
                             Command::Again => say(t!("The game is running already or being started.")),
