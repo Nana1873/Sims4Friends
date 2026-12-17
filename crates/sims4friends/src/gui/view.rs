@@ -838,7 +838,7 @@ fn status_text(s: &Session) -> (String, bool) {
     }
     if s.started() {
         let load = |save: &str| match s.resume {
-            true if crate::autoload::available() => t!("The household loads by itself ({save}).", save),
+            true if crate::autoload::available() => t!("The household loads by itself."),
             true => t!("Click “{button}” in the game ({save}).", button = in_game(RESUME), save),
             false => t!("Load {save} in the game.", save),
         };

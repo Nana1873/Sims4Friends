@@ -244,7 +244,7 @@ pub fn state_text(state: PlayerState) -> String {
         PlayerState::Syncing => t!("loading data"),
         PlayerState::Ready => t!("ready"),
         PlayerState::Starting => t!("starting the game"),
-        PlayerState::InGame => t!("main menu"),
+        PlayerState::InGame => t!("not in the household yet"),
         PlayerState::InWorld => t!("playing"),
     }
 }

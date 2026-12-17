@@ -5,8 +5,8 @@
 //! It has to be the button: the menu itself puts up the loading screen that
 //! stays until the household is complete. Looking and pressing both go to the
 //! window, so the game may be behind others and the pointer is left alone.
-//! It presses only what it recognises and stops for good once the menu has
-//! gone.
+//! It presses only what it recognises, again if the menu comes back, and
+//! stops for good once the household is there.
 //!
 //! Where that fails, e.g. after the menu got a new look, the mod calls the
 //! game's own function (`native.py`). That loads just as well, but the player
@@ -26,6 +26,8 @@ struct FromMod {
     /// The scripts run, so the menu is about to appear or there.
     at_menu: bool,
     in_world: bool,
+    /// The game was started once more meanwhile.
+    once_more: bool,
 }
 
 /// Set while the menu of a game just started is awaited.
@@ -172,8 +174,6 @@ pub struct Plan {
 pub enum Step {
     Wait,
     Click,
-    /// Clicked, and the menu is gone.
-    Done,
     /// It does not react.
     GiveUp,
 }
@@ -197,21 +197,21 @@ impl Plan {
             Seen::Menu if self.menu_clicks < Self::MENU_TRIES => self.menu_clicks += 1,
             Seen::Advert if self.advert_clicks < Self::ADVERT_TRIES => self.advert_clicks += 1,
             Seen::Menu | Seen::Advert => return Step::GiveUp,
-            Seen::Loading | Seen::Other if self.menu_clicks == 0 => return Step::Wait,
-            Seen::Loading | Seen::Other => return Step::Done,
+            Seen::Loading | Seen::Other => return Step::Wait,
         }
         self.last = None;
         Step::Click
     }
 }
 
-/// Waits in the background for the menu of the game just started. A second
-/// call while one is waiting does nothing.
+/// Waits in the background for the menu of the game just started, until the
+/// household is there. Whatever still waited begins anew.
 #[cfg(windows)]
 pub fn spawn() {
     {
         let mut waiting = waiting();
-        if waiting.is_some() {
+        if let Some(now) = waiting.as_mut() {
+            *now = FromMod { once_more: true, ..FromMod::default() };
             return;
         }
         *waiting = Some(FromMod::default());
@@ -255,15 +255,21 @@ mod window {
     /// Slow disks and many mods; after that the player has long clicked.
     const PATIENCE: Duration = Duration::from_secs(20 * 60);
     const PAUSE: Duration = Duration::from_millis(500);
+    /// While the household loads: looking takes time from the game.
+    const LONG_PAUSE: Duration = Duration::from_secs(2);
 
     pub fn run() {
         // Real pixels, whatever the scaling of the display is.
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-        let since = Instant::now();
+        let mut since = Instant::now();
         let mut plan = Plan::default();
         let mut blind = Blind::default();
+        let mut before = None;
         while !ui::stopped() && since.elapsed() < PATIENCE {
-            std::thread::sleep(PAUSE);
+            std::thread::sleep(if plan.menu_clicks > 0 { LONG_PAUSE } else { PAUSE });
+            if waiting().as_mut().is_some_and(|m| std::mem::take(&mut m.once_more)) {
+                (since, plan, blind) = (Instant::now(), Plan::default(), Blind::default());
+            }
             let (at_menu, in_world) = waiting().as_ref().map_or((false, false), |m| (m.at_menu, m.in_world));
             if in_world {
                 return;
@@ -271,13 +277,16 @@ mod window {
             let game = find();
             let picture = game.as_ref().and_then(Game::picture);
             let seen = game.as_ref().zip(picture.as_ref()).map(|(g, p)| look(g.size, &mut |r| part(g.size, p, r)));
+            if plan.menu_clicks > 0 && before != seen {
+                log::debug!("after the click: {seen:?}");
+            }
+            before = seen;
             if blind.too_long(at_menu, seen, Instant::now()) {
                 log::warn!("main menu not recognised: {seen:?}");
                 return ask_mod();
             }
             match plan.next(seen) {
                 Step::Wait => {}
-                Step::Done => return,
                 Step::GiveUp => {
                     log::warn!("main menu does not react: {seen:?}");
                     return ask_mod();
@@ -466,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn closes_the_advert_presses_once_and_stops() {
+    fn closes_the_advert_and_presses_until_the_menu_is_gone() {
         let mut plan = Plan::default();
         let mut go = |s| plan.next(s);
         assert_eq!(go(None), Step::Wait);
@@ -480,7 +489,10 @@ mod tests {
         assert_eq!(go(Some(Seen::Menu)), Step::Wait);
         assert_eq!(go(Some(Seen::Menu)), Step::Click);
         assert_eq!(go(Some(Seen::Other)), Step::Wait);
-        assert_eq!(go(Some(Seen::Other)), Step::Done);
+        assert_eq!(go(Some(Seen::Other)), Step::Wait);
+        // The click led nowhere and the menu is back.
+        assert_eq!(go(Some(Seen::Menu)), Step::Wait);
+        assert_eq!(go(Some(Seen::Menu)), Step::Click);
     }
 
     #[test]

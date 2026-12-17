@@ -101,7 +101,7 @@
   "If Steam asks, click “Continue” there.": "Fragt Steam nach, dort auf „Fortfahren“ klicken.",
   "The host starts the game.": "Den Start löst der Host aus.",
   "Game paused, waiting for {players}": "Spiel angehalten, warte auf {players}",
-  "The household loads by itself ({save}).": "Haushalt lädt von selbst ({save}).",
+  "The household loads by itself.": "Der Haushalt lädt von selbst.",
   "Click “{button}” in the game ({save}).": "Im Spiel auf „{button}“ klicken ({save}).",
   "Load {save} in the game.": "Im Spiel {save} laden.",
   "{n} of {all} ready": "{n} von {all} bereit",

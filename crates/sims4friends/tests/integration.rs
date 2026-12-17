@@ -791,7 +791,7 @@ fn lobby_locks_and_starts_everybody_with_the_common_packs() {
     host.wait_all(&["  Anna  ", "starting the game"]);
     let anna_mod = FakeMod::connect(&anna_fx);
     anna.wait_line("The mod in the game is connected");
-    host.wait_all(&["  Anna  ", "main menu"]);
+    host.wait_all(&["  Anna  ", "not in the household yet"]);
     anna_mod.send_state(&in_world(&["EP01", "GP02"]));
     host_mod.wait_session(|s| s.locked && s.expected == vec![2]);
     let ben_mod = FakeMod::connect(&ben_fx);
@@ -980,7 +980,7 @@ fn a_connection_lost_while_loading_is_waited_for() {
     anna.wait_line("The host starts the game.");
     host_mod.send_state(&in_world(&[]));
     let anna_mod = FakeMod::connect(&anna_fx);
-    host.wait_all(&["  Anna  ", "main menu"]);
+    host.wait_all(&["  Anna  ", "not in the household yet"]);
     host_mod.wait_session(|s| s.locked && s.expected == vec![1]);
 
     px.cut();
@@ -1111,7 +1111,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
     assert_eq!(anna.count("would have to be off"), 0, "{}", anna.output());
     let mark = host.mark();
     mod_again.send_state(&sims4friends_proto::ModState { in_world: false, slot_name: String::new(), packs: Some(codes(&["EP01"])), loading: None, ..Default::default() });
-    host.wait_all_from(mark, &["  Anna  ", "main menu", "Packs: 1 stays off (GP02)"]);
+    host.wait_all_from(mark, &["  Anna  ", "not in the household yet", "Packs: 1 stays off (GP02)"]);
     assert_eq!(fx.pack_cache().expect("pack cache"), serde_json::json!({"packs": ["EP01"], "guessed": ["GP02"]}));
     assert_eq!(fx.launches().len(), 1, "still only the first start");
     assert_eq!(host.stop(), 0, "{}", host.output());

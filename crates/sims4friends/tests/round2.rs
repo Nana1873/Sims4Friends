@@ -416,7 +416,7 @@ fn a_restart_by_hand_keeps_save_and_packs() {
     // The game that runs now has all packs on.
     let old_game = FakeMod::connect(&fx);
     old_game.send_state(&state(false, &["EP01", "GP02"]));
-    host.wait_all(&["  Anna  ", "main menu", "Save: yes"]);
+    host.wait_all(&["  Anna  ", "not in the household yet", "Save: yes"]);
     lock(&mut host);
     host.send_line("start");
     anna.wait_line("Or by hand: Please start The Sims 4 yourself through Steam");

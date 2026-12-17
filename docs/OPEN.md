@@ -20,7 +20,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Photos: the others see the picture, the host's save keeps it | ✅ | ✅ | Dec 17, also after a travel and after loading anew |
 | Travelling together | ✅ | ✅ | |
 | Complete copy of the host's world after travelling (1) | ✅ | ✅ | Dec 17: outfits, inventory, relationships, mood, money and photos the same |
-| Windows of the host do not stop the world (2) | 🟡 | 🟡 | Esc menu: yes; the travel map still does (see “Known bugs”) |
+| Windows of the host do not stop the world (2) | 🟡 | 🟡 | Esc menu: yes; the travel map only since Dec 17, not seen yet |
 | Somebody quits and does not hold up the others (2) | ✅ | ✅ | |
 | Loading anew together in the middle of a round (2) | 🟡 | ✅ | photos, furniture and money still there |
 | Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | 🟡 | Dec 17: bought, a tap on a counter, sold, a purchase undone (full money back), one piece put into the household inventory; moving, rotating, walls and tables by the player not seen in the log |
@@ -170,26 +170,27 @@ a DST decoder would be new.
 
 ## Known bugs and limits
 
-Seen by real players on Dec 17 (0.6.1), not fixed yet:
+Seen by real players on Dec 17 (0.6.1), still open or not checked in the game:
 
-- Recolouring a placed object in the player's buy mode does not reach the host; the player's log shows none of the traced
-  calls for it. Candidate, not checked in the game: `objects.system.c_api_set_object_state_index` (not hooked).
+- Recolouring a placed object in the player's buy mode did not reach the host. Built since then, not checked in the game:
+  `objects.system.c_api_set_object_state_index` goes to the host as the step `look`. It is the only function for the look of
+  an object that `Simulation_x64.dll` names; if the log shows no such step when recolouring, the trace has to go wider.
 - A player holds an object in buy mode while the host moves the same one: at the player it turns invisible and its old place
   stays blocked. The program tells the scripts nothing when an object is picked up, so the mod does not know it is held.
-- The host's travel map stops the world (`clock.request_pause travelMap`); `rules.MODAL_HANDLES` does not know that handle.
-  Build mode of the host stops it too (`clock.build_buy_pause_unpause`): to be decided.
+- Build mode of the host stops the world (`clock.build_buy_pause_unpause`); left as it is for now. The travel map did too;
+  since then its pause is skipped like that of the other windows, not checked in the game.
 - A question whether the host's Sim likes something came to the player. The only candidate in the log names the player's Sim
   as its owner and no second Sim, so `windows.recipients` went by what the message says. It was answered with a number
   instead of OK/cancel; in the scripts `AdventureMoment._get_dialog` (owner: the Sim doing the interaction) and
   `_dialog_multi_tested_response` (owner: the receiver) fit, not settled which. The host's Sim can then only be in the text.
   Next: log the text key and the Sims named in the text for such questions, then decide who gets them.
 - The household once did not load by itself at a player: one click on the menu, then the player started it by hand. Seven
-  seconds after the click a newer save of the host arrived, with the request to load anew. Either that got in the way, or the
-  click led nowhere: `autoload::Plan` takes any other picture after it as success, also if the menu comes back. Not settled.
+  seconds after the click a newer save of the host arrived, with the request to load anew; whether that got in the way is not
+  settled. Since then the launcher keeps watching until the household is there and clicks again if the menu comes back (not
+  checked in the game). With `-v` its log has a line “after the click: …” for every change of the picture.
 - First start of the round: the host's game reported only 70 packs (without EP15 to EP21 and SP46 and up) although just five
   were switched off; 111 at the next start, with the same options. The household did not load, both started again. Why the
   game left them out is not in the log, and the launcher said nothing about it.
-- The lobby says “main menu” while the household is loading, and the hint with the save's name is cut off in the window.
 - Social interactions of one player's Sim with another player's Sim are said to cancel what that one is doing. The game's own
   priorities decide that; which rule it is has not been looked at in the game.
 
