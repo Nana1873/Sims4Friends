@@ -17,7 +17,7 @@ n0=$(count "World ready (zone $HOME_ZONE")
 sleep 7; echo lock >> "$WORK/cmd"; sleep 2; echo start >> "$WORK/cmd"
 t=0; until [ "$(count "World ready (zone $HOME_ZONE")" -gt "$n0" ] || [ $t -gt 400 ]; do sleep 3; t=$((t+3)); done
 sleep 8; shot reload-1
-powershell -ExecutionPolicy Bypass -File "$HERE/quit.ps1"
+quit_game
 wait_for "The host left the round. Loading anew" 1 120
 wait_for "The game is closed for everybody and the newest save is handed out" 1 120
 n1=$(count "World ready (zone $HOME_ZONE")

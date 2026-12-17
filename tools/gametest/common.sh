@@ -12,9 +12,13 @@ stop_tools() {   # only the test scripts' own python processes
 stop_launcher() {   # only the one from this folder's dist/
     powershell -c "Get-Process sims4friends -ErrorAction SilentlyContinue | ? { \$_.Path -eq '$(cygpath -w "$EXE")' } | Stop-Process -Force"; sleep 2
 }
-quit_game() {   # only at the end of a test: the game this test started
-    if tasklist | grep -qi ts4_x64; then powershell -ExecutionPolicy Bypass -File "$HERE/quit.ps1"; sleep 20; fi
-    if tasklist | grep -qi ts4_x64; then echo "The game is still running (main menu?): quit it by hand"; exit 1; fi
+quit_game() {   # only the game this test started (no_game): closes its window, nothing is saved
+    powershell -ExecutionPolicy Bypass -File "$HERE/quit.ps1"
+    if tasklist | grep -qi ts4_x64; then echo "The game is still running: quit it by hand"; exit 1; fi
+}
+I() { powershell -ExecutionPolicy Bypass -File "$HERE/input.ps1" "$@" || exit 1; }
+cheat() {   # one line into the game's cheat console
+    I combo ctrl+shift+c; sleep 1; I text "$1"; I key enter; sleep 1; I combo ctrl+shift+c; sleep 1
 }
 # Starts the launcher as host on SLOT and waits until the home lot is loaded.
 host_home() {

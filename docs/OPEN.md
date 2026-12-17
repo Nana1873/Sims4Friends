@@ -56,10 +56,10 @@ In this order. After a test also change the table above.
    - Player: The loading screen waits for this copy (even if the host arrives 30 s later; after 120 s it goes on without).
      The copy is applied when the Sims take their places, then the loading screen goes away: no flicker, Sims at the host's
      positions, the host's outfits, money and panels. Of its own game the player then only sees what the host does not send
-     (`LATE_SHOW_OPS` without `HOST_PANEL_OPS`). Seen in the game (Dec 17): inventory and mood as at the host, also when it
-     arrives after 140 s; the other panels filled. Not looked at: the panels of aspirations and milestones, though the
-     host now sends them too. If the copy fails at the host (error in its log), the player has no panels until the next
-     trip.
+     (`LATE_SHOW_OPS` without `HOST_PANEL_OPS`). Seen in the game (Dec 17): inventory, mood and aspiration as at the host,
+     inventory and mood also when it arrives after 140 s; if it never comes, the player's own inventories. The other
+     panels are filled; milestones are sent, but nobody has looked at them. If the copy fails at the host (error in its
+     log), the player has no panels until the next trip.
    - Tools for this test after game updates: `tools/gametest/` (see the README there).
    - Open: real players (look at outfits from mods and the panels of the Sims). The host waits for a
      player until its launcher reports "in the world", i.e. after its loading screen; with simulated players (without a

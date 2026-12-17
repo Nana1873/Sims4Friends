@@ -2066,6 +2066,12 @@ def _send_panels(sim_info):
             if stat.is_skill:
                 type(stat).send_commodity_update_message(sim_info, stat.get_value(), stat.get_value())
 
+    def note():      # compared with what was sent by tools/gametest/check_copy.py
+        sim = sim_info.get_sim_instance()
+        log.info("Panels of Sim %d: things %s, mood %d, %d traits" % (
+            sim_info.id, sorted(o.id for o in sim.inventory_component) if sim is not None else [],
+            sim_info.Buffs.get_mood().guid64, len(sim_info.trait_ids)))
+
     for name, send in (
             ("inventory", inventory),
             ("relationships", lambda: sim_info.relationship_tracker.send_relationship_info()),
@@ -2078,7 +2084,8 @@ def _send_panels(sim_info):
             ("aspiration", lambda: sim_info.resend_primary_aspiration()),
             ("goals", lambda: sim_info.aspiration_tracker and sim_info.aspiration_tracker.on_zone_load()),
             ("milestones", lambda: sim_info.developmental_milestone_tracker and
-             sim_info.developmental_milestone_tracker.send_all_milestones_update_to_client())):
+             sim_info.developmental_milestone_tracker.send_all_milestones_update_to_client()),
+            ("log", note)):
         try:
             send()
         except Exception:

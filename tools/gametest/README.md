@@ -11,7 +11,11 @@ Texts in “…” are log lines of the mod and the launcher. The scripts run th
 1. Copy `tools/gametest/local.example.env` to `local.env` and fill it in (stays outside the repository).
 2. `cargo build --release -p sims4friends`, exe to `dist/`, then `dist/sims4friends.exe doctor --fix --yes`.
 3. For the player test a recording of the host on the home lot (`sims4friends.record on`), its path in `RECORD`.
-4. Screen 2560×1440 (click positions in `quit.ps1`, pictures in `rec.py` and `shot.ps1`).
+4. Screen 2560×1440 (pictures in `rec.py` and `shot.ps1`, clicks in `buy_player_test.sh` and `menu_test.sh`).
+
+Commands instead of clicks wherever possible (`common.sh`): `cheat "clock.pause"`, `cheat "sims.set_active <sim id>"`;
+panels open with a key (`I key i` inventory, `g` aspiration, `l` skills, `j` career, `r` relationships, `o` needs).
+`quit_game` closes the window; in a world the game then asks whether to save, so it is ended instead.
 
 ## Travel with a copy of the world
 
@@ -20,10 +24,13 @@ bash tools/gametest/host_test.sh
 bash tools/gametest/player_test.sh
 ```
 
-- `host_test.sh`: The host keeps its Sim, sends the travelling player the copy and waits for both. Writes `copy.bin` (what
-  the player got) and `host.png`.
+- `host_test.sh`: First it changes `PLAYER_SIM` at the host (empty inventory, happy, aspiration one step on), which the
+  player's own game does not know. The host keeps its Sim, sends the travelling player the copy and waits for both. Writes
+  `copy.bin` (what the player got) and `host.png`. `check_copy.py` then compares the copy with the “Panels of Sim” lines of
+  the host's log; exit code 1 if a panel is missing or differs.
 - `player_test.sh`: The game as player travels along; the loading screen waits for the copy from `copy.bin`. Afterwards
-  compare `player.png` with `host.png`: the same Sims, outfits, money. The pictures under `player/` show whether it flickers.
+  compare `player.png` with `host.png`: the same Sims, outfits, money, and what was changed before the travel. The
+  pictures under `player/` show whether it flickers.
 - Variants: `DELAY=30` (host arrives later, the loading screen stays until then), `NOCOPY=1` (after 120 s it goes on
   without), `ONLYDEL=1` (deletions only: the lot must be empty).
 
@@ -73,7 +80,7 @@ bash tools/gametest/menu_test.sh
 
 The game as host alone through the real launcher. A travel typed in the cheat console must not make everybody load
 anew; going back to the main menu without saving must (“The host left the round. Loading anew”), and quitting the game
-from there ends the round. Clicks for 2560x1440 with the game in German.
+from there ends the round. The way to the main menu is clicked, for 2560x1440 with the game in German.
 
 ## Mods that did not load
 

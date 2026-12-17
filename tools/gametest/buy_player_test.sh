@@ -14,7 +14,6 @@ echo "--- expected: the second armchair stands at the player (buy-player.png), n
 grep -a "connected\|ready\|completely" "$WORK/km.log" | cut -c1-160
 tail -n +$((n0+1)) "$L" | grep -a "WARN\|ERR" | tail -5 | cut -c1-220
 
-I() { powershell -ExecutionPolicy Bypass -File "$HERE/input.ps1" "$@" || exit 1; }
 ARMCHAIR=$(grep -a "recorded armchair" "$WORK/km.err" | grep -o "[0-9]*$")
 n1=$(wc -l < "$L")
 I move 1280 700; I key f2; sleep 6
