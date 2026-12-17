@@ -49,7 +49,7 @@ in `sims4friends_mod/lang_de.py`).
 - **Travelling together:** The host's game travels, and so does that of every player who is ready. At the destination
   each player gets a copy of the host's world behind the loading screen. See `docs/ARCHITECTURE.md`, "Travel".
 - **Buy mode (furniture and objects):** What a player buys, moves or sells goes to the host as `sims4friends.buy` and is
-  carried out there. New, not yet checked with real players; the limits are in `docs/OPEN.md`.
+  carried out there, the household inventory included. The limits are in `docs/OPEN.md`.
 - **The host leaves the world** (main menu, quitting the game): All players get a message; their game runs on locally
   until the host has loaded a save again. If only the connection of the host's mod to its launcher fails, the launcher
   has to report it (not part of the mod).
@@ -65,7 +65,6 @@ in `sims4friends_mod/lang_de.py`).
   goes by command names (`sims4friends_mod/rules.py`): all known ways into Create a Sim (also "Change appearance", plan
   outfits, tattoos) and all commands that toggle a game option, plus `testingcheats`. Whatever the game sends under a
   new name after a patch is not blocked automatically.
-- **Looking at the household inventory and placing from it:** not yet possible for players.
 - Other inputs the game does not send as a text command (except dropping objects and buy mode, see above).
 - If a data packet is lost, this is detected and reported but not repaired. The same applies if a player's mod loses the
   connection to the launcher or its game is restarted: it starts over at the host, and both sides get the message that

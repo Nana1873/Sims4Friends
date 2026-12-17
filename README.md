@@ -28,37 +28,33 @@ copy of The Sims 4.
 <table>
 <tr>
 <th width="33%" align="left">Works</th>
-<th width="33%" align="left">New</th>
+<th width="33%" align="left">New, hardly played yet</th>
 <th width="33%" align="left">Not possible yet</th>
 </tr>
 <tr>
 <td valign="top">
-<i>we have played with it</i>
 <ul>
 <li>Control your own Sim: talk, cook, play, use things</li>
 <li>Pause and change the speed</li>
 <li>Travel together</li>
 <li>Use your Sim's inventory</li>
 <li>Take photos and show them to the others</li>
-<li>Buy and sell furniture</li>
+<li>Buy, sell and move furniture, hang it on the wall, put things on tables</li>
+<li>Use the household inventory</li>
 <li>Play together with different packs (only those you all have are on)</li>
 <li>Save: the host saves for everybody</li>
 <li>Go on after somebody had to quit, with the newest save</li>
 </ul>
 </td>
 <td valign="top">
-<i>works in our tests, hardly played yet</i>
 <ul>
-<li>Move and turn furniture, hang it on the wall, put things on tables</li>
-<li>Use the household inventory</li>
 <li>Questions and windows only for the player whose Sim they are about</li>
-<li>Change the colour of furniture *</li>
-<li>Furnish at the same time *</li>
-<li>Talk to the same Sim without cutting each other off *</li>
+<li>Change the colour of furniture&nbsp;*</li>
+<li>Furnish at the same time&nbsp;*</li>
+<li>Talk to the same Sim without cutting each other off&nbsp;*</li>
 </ul>
 </td>
 <td valign="top">
-<i>what is still missing</i>
 <ul>
 <li>Build walls, floors and roofs (only the host can, the game is paused meanwhile)</li>
 <li>Create a Sim, change looks, outfits and tattoos (only the host can)</li>

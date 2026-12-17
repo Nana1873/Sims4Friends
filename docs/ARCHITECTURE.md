@@ -294,6 +294,15 @@ host while a player is ready, as it always does at the player. The pause button 
   its new place.
 - The host (`HostCtl._on_buy`, `gamehooks.buy_closure`) calls the same functions of the game on behalf of the player; a
   bought object gets the number it already has at the player.
+- The host checks everything beforehand (money, whether the objects are there) and does all or nothing. With "nothing" the
+  player removes its own copy again and gets “That does not work: …”.
+- **Objects only the host knows** (bought after loading): without a Python copy of its own the player's buy mode puts them
+  back without a word. The host reports new and removed objects (`lend`), the player creates invisible copies
+  (`ClientCtl._lend`).
+- **Two at the same object:** if somebody else moves what a player is holding, it would stay invisible there. The player
+  asks for it anew (`renew`, `HostCtl._renew`); it falls out of the hand and stands where the other one put it. At the host
+  the same happens by itself.
+- **Another colour** is another definition of the object (step `look`, `set_definition`).
 - Household inventory: the steps `store` and `take`. At the host the same handler hears of every change, whoever makes it
   (`HostCtl.on_buy_call`), and tells all players (`stock`); their game repeats it (`ClientCtl._stock`).
   With `ready` a player reports what is in its inventory (`stock_ids`) and gets the difference (`HostCtl._compare_stock`).
