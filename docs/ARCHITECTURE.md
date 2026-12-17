@@ -227,7 +227,8 @@ The host intercepts `MSG_TRAVEL_SIMS_TO_ZONE` (239) before it would be streamed 
 ready player gets the control message `travel` (zone, Sims) and counts as "travelling along". That player's mod releases
 its own world (without `unready`) and creates the same travel situation, so its game travels by itself. Whoever travels
 along gets no `host_away` on leaving the world. On the new lot the host waits (pause as at the start) for everybody who
-travels along until their `ready` comes; they keep their Sim if it travelled along, even if the host now controls it
+travels along until their loading screen is gone (`LobbyReport.travelling`, which puts them into `Session.expected`);
+they keep their Sim if it travelled along, even if the host now controls it
 itself. If the trip does not start at the player, it sends `unready` and is not expected.
 
 On arrival the host's game makes the first Sim of the travel list active, so on a trip of a player that player's Sim. On
@@ -249,15 +250,15 @@ outfits, the old money. So behind its loading screen it gets a complete copy of 
 3. Once everything up to this number has arrived, the waiting ends. It is applied at the end of the loading step
    (`copy_apply`, `LOAD_SHOWN`), then the loading screen goes away. What its own game sends after that until “World
    ready” only gets through as far as it fills panels the host does not send (`LATE_SHOW_OPS` without
-   `HOST_PANEL_OPS`), not with places or routes. If the host has not come by then, those
-   wait in `held` until its copy is there or the player goes on alone. If
-   the screen is still up after `EARLY_STUCK` = 15 s, everything of its own game gets through until the world is ready
-   (`LOAD_STUCK`).
+   `HOST_PANEL_OPS`), not with places or routes. If the host has not come by then, those wait in `held` until its copy
+   is there or the player goes on alone. A screen that stays up (never seen; a game update could need another operation
+   in `EARLY_PASS_OPS`) is left as it is: the host's game stays paused and says for whom, the player quits its game and
+   everybody loads anew.
 
 If the host goes away meanwhile, the player gets what was held back of its own world and goes on locally.
 
 The host waits for the player until its launcher reports "in the world" (`Session.expected`), but not for a player whose
-game was running and has been quit (lobby detail `lobby::GAME_CLOSED`). Joining again in the middle of the session is
+game was running and has been quit (`LobbyReport.left`). Joining again in the middle of the session is
 not a goal: it loads the lot from the start, and the host refuses if it is not its own. Instead everybody loads anew
 (`hosting.rs`, `Reload`), without a button: If somebody quits their game in the middle of the round, everybody gets the
 hint (`Lobby.reloading`), everybody quits their game (the host after saving); once all games are closed, the host reads

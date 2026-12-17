@@ -1453,7 +1453,7 @@ fn codes(list: &[&str]) -> Vec<String> {
 }
 
 fn report(state: PlayerState, detail: &str, packs: Option<&[&str]>, save_sha256: &str) -> LobbyReport {
-    LobbyReport { state, detail: detail.into(), packs: packs.map(codes), save_sha256: save_sha256.into(), left: false }
+    LobbyReport { state, detail: detail.into(), packs: packs.map(codes), save_sha256: save_sha256.into(), ..Default::default() }
 }
 
 fn plan(enabled: &[&str], complete: bool) -> Option<PackPlan> {

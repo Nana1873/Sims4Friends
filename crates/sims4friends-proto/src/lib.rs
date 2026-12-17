@@ -498,6 +498,9 @@ pub struct LobbyPlayer {
     /// connection of somebody in the round's world is gone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left: bool,
+    /// See [`LobbyReport::travelling`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub travelling: bool,
 }
 
 /// Which packs the session runs with: the ones every player owns.
@@ -591,6 +594,10 @@ pub struct LobbyReport {
     /// main menu). Nobody waits for this player; everybody loads anew.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left: bool,
+    /// On the way to the host's new lot, until the loading screen is gone:
+    /// still playing (`state`), but the host's game waits for this player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub travelling: bool,
 }
 
 /// Host -> every client, once, when the host starts the locked lobby.

@@ -1006,7 +1006,7 @@ fn the_main_menu_mid_round_loads_everybody_anew() {
     host_mod.wait_session(|s| s.locked && s.expected.is_empty());
 
     // A travel: out of the world for a moment, waited for, no reload.
-    anna_mod.send_state(&sims4friends_proto::ModState { in_world: false, ..in_world(&[]) });
+    anna_mod.send_state(&sims4friends_proto::ModState { in_world: false, travelling: true, ..in_world(&[]) });
     host_mod.wait_session(|s| s.expected == vec![1]);
     anna_mod.send_state(&in_world(&[]));
     host_mod.wait_session(|s| s.expected.is_empty());

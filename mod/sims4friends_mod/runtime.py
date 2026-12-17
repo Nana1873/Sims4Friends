@@ -43,14 +43,10 @@ SLOW_TICK = 0.5             # seconds the mod itself may take in one tick before
 # HEARTBEAT, SET_GAME_TIME, FOCUS_CAMERA. Everything else of the own world is
 # held back while the host's world comes in.
 EARLY_PASS_OPS = frozenset((523, 86, 186))
-# Seconds after the host's world was in before a stuck loading screen gets the
-# own game's changes (SEEN IN THE GAME 17.12.: it goes after 6).
-EARLY_STUCK = 15
 # The loading screen of a player who travels along (ClientCtl.loading), in this
 # order; None before and after it.
 LOAD_WAITING = "waiting"    # for the host's world: what comes stays in the inbox, the own world's changes are held
 LOAD_SHOWN = "shown"        # the host's world is in, the screen is about to go; the own changes are still held
-LOAD_STUCK = "stuck"        # it did not go within EARLY_STUCK: the own game's changes get through
 # What the own game says about its household after the host's world was put in
 # (it makes that only when the sims hit their marks): panels and badges, no
 # object, place or route. Shown, so that inventory, relationships, traits,
@@ -924,8 +920,9 @@ class HostCtl(object):
 
     def waiting_ids(self):
         """Players the host keeps the game paused for: what the launcher lists
-        in Session.expected of a locked lobby (everybody not in the world yet)
-        and who travelled along and is not ready on the new lot yet, without
+        in Session.expected of a locked lobby (everybody not in the world yet,
+        after a travel until the loading screen is gone) and who travelled
+        along and is not ready on the new lot yet (lobby not locked), without
         those who left the round (Session.left: game closed during the trip)
         and those the host player stopped waiting for (sims4friends.go)."""
         session = self.rt.session
@@ -2278,12 +2275,6 @@ class ClientCtl(object):
             # Only the own world's changes are held back (the host's world
             # replaces it); what finishes the loading must get through.
             if msg_id != self.rt.hooks.ids().view_update:
-                return True
-            if self.loading == LOAD_SHOWN and self.rt.clock() - self.loading_since > EARLY_STUCK:
-                log.warn("Player: loading screen does not go %d s after the host's world" % EARLY_STUCK)
-                self._set_loading(LOAD_STUCK)
-                self._send_held("sent after all")
-            if self.loading == LOAD_STUCK:
                 return True
             try:
                 kept, dropped = pbwire.filter_operations(

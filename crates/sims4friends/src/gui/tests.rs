@@ -123,7 +123,7 @@ fn packs(codes: &[&str]) -> Vec<String> {
 
 fn player(id: u16, name: &str, state: PlayerState, owned: &[&str], has_save: bool) -> LobbyPlayer {
     let save_sha256 = if has_save { "aa".into() } else { String::new() };
-    LobbyPlayer { id, name: name.into(), state, detail: String::new(), packs: Some(packs(owned)), save_sha256, left: false }
+    LobbyPlayer { id, name: name.into(), state, detail: String::new(), packs: Some(packs(owned)), save_sha256, ..Default::default() }
 }
 
 fn lobby(locked: bool, states: [PlayerState; 3]) -> Lobby {

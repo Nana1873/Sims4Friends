@@ -870,6 +870,27 @@ class HostTest(HostCase):
         self.make_ready(2, zone=78, activation=2)
         self.assertEqual(fake.game_clock.clock_speed, 1)              # Cem was the last one waited for
 
+    def test_the_host_waits_after_a_travel_until_the_loading_screens_are_gone(self):
+        fake = self.fake
+        self.become_host(ready=(1, 2))
+        fake.game_send(239, self.travel_message(78, 101, 102))
+        fake.tick()
+        fake.zone.is_zone_shutting_down = True
+        fake.tick()
+        self.expect(1, 2)                                             # their launchers: on the way
+        fake.zone = sys.modules["zone"].Zone(78)
+        fake.finish_loading()
+        fake.tick()
+        self.make_ready(1, zone=78, activation=2)                     # from behind their loading screens
+        self.make_ready(2, zone=78, activation=2)
+        self.assertEqual(self.link.controls(kind="refused"), [])
+        self.assertEqual(fake.game_clock.clock_speed, 0)
+        self.expect(2)                                                # Ben's is gone
+        self.assertEqual(fake.game_clock.clock_speed, 0)
+        self.assertTrue(self.noted("Game paused: waiting for Cem."))
+        self.expect()
+        self.assertEqual(fake.game_clock.clock_speed, 1)
+
     def test_a_player_who_does_not_arrive_can_be_left_behind(self):
         fake = self.fake
         self.become_host(ready=(1, 2))
@@ -2979,17 +3000,14 @@ class ClientTest(GameCase):
         self.fake.tick()
         self.assertIn((1, VIEW, panel), self.fake.sent)                # and no time or route of back then
 
-    def test_a_loading_screen_that_stays_up_gets_the_own_games_changes(self):
+    def test_the_own_games_changes_are_held_until_the_loading_screen_goes(self):
         self.arrive()
         self.fake.spin_up(between=lambda step: self.host_copies() if step == 40 else None)
         self.assertIn((1, VIEW, b"copy"), self.fake.sent)
-        self.fake.game_send(VIEW, b"late")
-        self.assertNotIn((1, VIEW, b"late"), self.fake.sent)
-        self.now += runtime.EARLY_STUCK + 1
-        for data in (b"first", b"second"):
-            self.fake.game_send(VIEW, data)
-        shown = [data for _to, _kind, data in self.fake.sent]
-        self.assertEqual(shown[-3:], [b"late", b"first", b"second"])   # what was held back, then everything
+        for wait in (0, 60):                                           # however long it takes
+            self.now += wait
+            self.fake.game_send(VIEW, b"late")
+            self.assertNotIn((1, VIEW, b"late"), self.fake.sent)
         self.link.take()
         self.fake.execute("interactions.choices", "1")
         self.assertEqual(self.link.take(proto.CH_COMMAND), [])         # still the own game's loading

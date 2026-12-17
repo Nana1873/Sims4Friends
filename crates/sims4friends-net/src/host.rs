@@ -420,6 +420,7 @@ fn build_lobby(st: &State, host_name: &str) -> Lobby {
         save_sha256: r.save_sha256.clone(),
         // The round can be over before the player's next report.
         left: r.left && st.lobby.started,
+        travelling: r.travelling,
     };
     let mut players = vec![line(HOST_PEER, host_name, &st.lobby.host)];
     for c in st.conns.values() {

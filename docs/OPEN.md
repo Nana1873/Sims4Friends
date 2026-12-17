@@ -61,9 +61,9 @@ In this order. After a test also change the table above.
      panels are filled; milestones are sent, but nobody has looked at them. If the copy fails at the host (error in its
      log), the player has no panels until the next trip.
    - Tools for this test after game updates: `tools/gametest/` (see the README there).
-   - Open: real players (look at outfits from mods and the panels of the Sims). The host waits for a
-     player until its launcher reports "in the world", i.e. after its loading screen; with simulated players (without a
-     launcher) it already stops at "ready".
+   - Open: real players (look at outfits from mods and the panels of the Sims). The host stays paused
+     until everybody's loading screen is gone: checked for each side in the game and in the launcher test (Dec 17), not
+     yet with two PCs.
 2. **Host's windows, quitting and loading anew together:**
    - Windows of the host (Esc menu, "Change outfit", career questions) no longer stop the world while players are ready; the
      pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
@@ -139,11 +139,6 @@ In this order. After a test also change the table above.
    main menu, host alone): two archives broken on purpose were named, 15 installed mods and one with packed caches were not.
    Not recognised: `.package` files, and archives the game does not load at all (too deep in folders).
 
-## Simplifying (review of Dec 17)
-
-To decide: a screen still up after 15 s (`LOAD_STUCK`, never seen) gets the player's own world over the host's (its
-inventories on top of the host's), and nothing puts that right again. Keep or drop?
-
 ## After that, in this order
 
 No hangs → buy mode: the open points from 3. → comparing mods in the lobby → architecture build mode.
@@ -182,7 +177,8 @@ a DST decoder would be new.
 - A pack can have a complete folder although the game reports it as not available (seen on one PC with SP83 and SP84). If
   such a pack is only guessed from the folders and gets switched off, it stays "guessed" and the lobby shows it as off.
   Only the display is wrong; nothing to do.
-- “playing” only means that some world is loaded (or the game travels to the host's new lot); a wrong save is not noticed in the lobby.
+- “playing” only means that some world is loaded (or the game travels to the host's new lot, then it is waited for); a wrong
+  save is not noticed in the lobby.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it

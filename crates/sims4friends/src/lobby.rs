@@ -28,7 +28,7 @@ pub struct OwnLine {
     pub was_in_world: bool,
     /// The game left the world without travelling (main menu).
     pub left_world: bool,
-    /// The game travels to the host's new lot: it counts as in the world.
+    /// The game travels to the host's new lot: it counts as in the world, but is waited for.
     pub travelling: bool,
     /// Packs this player owns.
     pub packs: OwnPacks,
@@ -161,6 +161,7 @@ impl OwnLine {
             packs: Some(self.packs.all()),
             save_sha256: self.save_sha256.clone(),
             left: self.left(),
+            travelling: self.mod_connected && self.travelling,
         }
     }
 }
@@ -195,8 +196,8 @@ pub fn ready_clients(lobby: &Lobby) -> usize {
 }
 
 /// The players the host's game has to wait for: everybody in the locked
-/// lobby who is not in the world yet, also while the connection is gone or the
-/// game does not come up (Steam asks, slow start). But not who left the round:
+/// lobby who is not in the world yet (after a travel: not again yet), also while
+/// the connection is gone or the game does not come up (Steam asks, slow start). But not who left the round:
 /// nobody waits for that (user, 15.12. to 17.12.); whoever comes back loads
 /// anew anyway. Nobody while the lobby is open.
 pub fn expected(lobby: &Lobby) -> Vec<u16> {
@@ -206,7 +207,7 @@ pub fn expected(lobby: &Lobby) -> Vec<u16> {
     lobby
         .players
         .iter()
-        .filter(|p| p.id != HOST_PEER && p.state != PlayerState::InWorld && !p.left)
+        .filter(|p| p.id != HOST_PEER && (p.state != PlayerState::InWorld || p.travelling) && !p.left)
         .map(|p| p.id)
         .collect()
 }
@@ -357,7 +358,7 @@ mod tests {
             detail: String::new(),
             packs: packs.map(codes),
             save_sha256: sha.into(),
-            left: false,
+            ..Default::default()
         }
     }
 
@@ -418,9 +419,9 @@ mod tests {
         let own = OwnLine { packs: OwnPacks { confirmed: Some(Vec::new()), guessed: Vec::new() }, ..Default::default() };
         assert_eq!(own.report().detail, "");
         assert_eq!(own.report().packs, Some(Vec::new()), "base game only is a known list");
-        // On the way to the host's new lot: playing.
+        // On the way to the host's new lot: playing, but waited for.
         let own = OwnLine { mod_connected: true, travelling: true, ..Default::default() };
-        assert_eq!(own.state(), PlayerState::InWorld);
+        assert!(own.state() == PlayerState::InWorld && own.report().travelling);
     }
 
     #[test]
