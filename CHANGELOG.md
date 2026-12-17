@@ -3,6 +3,32 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.6.0 – 2026-12-17
+
+All players need the same zip.
+
+### New
+- The window has a new look: Host and Join in a bar on the left, the settings as a page of their own.
+- The lobby shows when the game could not load some of a player's script mods. That player sees which ones.
+- After travelling the game stays paused until the loading screen is gone for everybody.
+- Whoever goes back to the main menu or loses the connection in the middle of a round has left it, as with a closed game:
+  nobody waits for them, the lobby shows “Left the round”, and everybody loads anew together with the newest save.
+  Whoever loses the connection while still loading is waited for and can come back.
+
+### Fixed
+- After travelling, players see inventory, relationships, traits, moods and aspirations as they are at the host. Before,
+  they were those from before the round.
+- A player who closes the game during a trip no longer holds up the others at the destination.
+- Buy mode as a player: an object the host refused no longer stays on the screen.
+- What changes for everybody through a player's purchase now always reaches the other players.
+- Old copies of the host's save that nobody changed are removed.
+
+### Known
+- Most of this has only been tested with simulated players so far.
+- To load anew, everybody quits their game by hand.
+- If a player deletes a whole room, the objects in it are sold for everybody, but walls and floor stay. Building is not
+  shared yet.
+
 ## 0.5.2 – 2026-12-16
 
 All players need the same zip.

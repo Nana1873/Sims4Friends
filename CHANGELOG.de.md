@@ -3,6 +3,32 @@
 The German texts for the update hint in the launcher (`tools/signing.py`), from 0.5.2 on. The changelog itself is
 `CHANGELOG.md`.
 
+## 0.6.0 – 2026-12-17
+
+Alle Mitspieler brauchen dieselbe Zip.
+
+### Neu
+- Das Fenster sieht neu aus: Hosten und Beitreten in einer Leiste links, die Einstellungen als eigene Seite.
+- Die Lobby zeigt, wenn das Spiel bei jemandem Script-Mods nicht laden konnte. Welche es sind, sieht der Betroffene selbst.
+- Nach einer Reise bleibt das Spiel pausiert, bis der Ladebildschirm bei allen weg ist.
+- Wer mitten in der Runde ins Hauptmenü geht oder die Verbindung verliert, hat sie verlassen, genau wie mit geschlossenem
+  Spiel: Niemand wartet auf ihn, die Lobby zeigt „Hat die Runde verlassen“, und alle laden gemeinsam mit dem neuesten
+  Spielstand neu. Wer die Verbindung noch beim Laden verliert, auf den wird gewartet, und er kann zurückkommen.
+
+### Behoben
+- Nach einer Reise sehen Mitspieler Inventar, Beziehungen, Merkmale, Stimmungen und Bestreben wie beim Host. Vorher
+  stammten sie von vor der Runde.
+- Wer während einer Reise das Spiel schließt, hält die anderen am Ziel nicht mehr auf.
+- Kaufmodus als Mitspieler: Ein Objekt, das der Host abgelehnt hat, bleibt nicht mehr auf dem Bildschirm stehen.
+- Was sich durch den Kauf eines Mitspielers für alle ändert, kommt jetzt immer bei den anderen an.
+- Alte Kopien vom Spielstand des Hosts, die niemand verändert hat, werden entfernt.
+
+### Bekannt
+- Das meiste davon ist bisher nur mit nachgestellten Mitspielern getestet.
+- Zum Neuladen beendet jeder sein Spiel von Hand.
+- Löscht ein Mitspieler einen ganzen Raum, werden die Objekte darin für alle verkauft, Wände und Boden bleiben aber stehen.
+  Bauen wird noch nicht geteilt.
+
 ## 0.5.2 – 2026-12-16
 
 Alle Mitspieler brauchen dieselbe Zip.
