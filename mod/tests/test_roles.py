@@ -2505,6 +2505,8 @@ class ClientTest(GameCase):
         fake.tick()
         self.assertTrue(any("That does not work: Not enough money" in n for n in self.notes))
         self.assertNotIn(obj.id, fake.things)                       # the player's own copy is gone again
+        gone = pbwire.build_view_update(1, obj.id, 1, gamehooks.OBJECT_DELETE_DATA)
+        self.assertIn((1, VIEW, gone), fake.sent)                    # ... also on the player's screen
         bb.c_api_buildbuy_session_end(77, 1, 0)
         bb.c_api_modify_household_funds(-5, 4242, 5, 77)              # outside the buy mode: the game's own
         fake.tick()

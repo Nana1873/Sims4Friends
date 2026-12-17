@@ -7,8 +7,9 @@ Quoted texts in “…” are the English texts of launcher and mod.
 - **Simulated:** in the real game on one PC; the host or the other players were imitated by a script.
 - **Real players:** several people, each with their own game. So far one round: Dec 15, three players over a tunnel, before
   the changes of Dec 16.
-- Dec 17, game 1.130.87: the simulated tests of travelling, windows of the host, buy mode at the host, loading anew and
-  the player role repeated with a new test save of the base game; all as before.
+- Dec 17, game 1.130.87: the simulated tests of travelling, windows of the host, buy mode at host and player, loading
+  anew and the player role repeated with a new test save of the base game; all as before. A purchase the host refused
+  stayed on the player's screen until then.
 - ✅ works, 🟡 partly (see the note), ❌ not yet: at most automatic tests. Numbers: the details under “Next”.
 
 | What | Simulated | Real players | Note |

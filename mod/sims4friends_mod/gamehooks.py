@@ -1564,8 +1564,14 @@ def _saved_object(obj):
         return None
 
 
+OBJECT_DELETE_DATA = b"\x0d\x00\x00\x00\x00"     # what a host sends with OBJECT_DELETE (1): field 1, fixed32 0
+
+
 def destroy_local(obj_ids):
-    """Player role: removes objects from this game's own world (not shown: its output is muted). -> the removed ids"""
+    """Player role: removes objects from this game's own world -> the removed ids.
+    SEEN IN THE GAME (1.130): its output is muted, so destroying them alone left
+    a refused purchase standing on the screen; the client gets the same
+    OBJECT_DELETE a host sends when an object goes."""
     import services
     zone = services.current_zone()
     gone = []
@@ -1574,6 +1580,9 @@ def destroy_local(obj_ids):
         if obj is not None:
             obj.destroy(cause="Sims4Friends: the host refused the purchase")
             gone.append(obj_id)
+    if gone:
+        inject(ids().view_update, b"".join(pbwire.build_view_update(1, obj_id, 1, OBJECT_DELETE_DATA)
+                                            for obj_id in gone))
     return gone
 
 
