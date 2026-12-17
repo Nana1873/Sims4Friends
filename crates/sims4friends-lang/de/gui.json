@@ -97,7 +97,7 @@
   "Lock lobby": "Lobby sperren",
   "Start game": "Spiel starten",
   "Everybody loads anew: quit the game without saving. Then the newest save is shared.": "Alle laden neu: Spiel ohne Speichern beenden. Danach wird der neueste Stand verteilt.",
-  "Game closed. Once everybody has closed it, the newest save is shared.": "Spiel beendet. Wenn alle es beendet haben, wird der neueste Stand verteilt.",
+  "You left the round. Once everybody has closed the game, the newest save is shared.": "Du hast die Runde verlassen. Wenn alle das Spiel beendet haben, wird der neueste Stand verteilt.",
   "If Steam asks, click “Continue” there.": "Fragt Steam nach, dort auf „Fortfahren“ klicken.",
   "The host starts the game.": "Den Start löst der Host aus.",
   "Game paused, waiting for {players}": "Spiel angehalten, warte auf {players}",

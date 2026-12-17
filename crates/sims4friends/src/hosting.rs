@@ -1045,6 +1045,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                     hl.own.in_world = state.in_world;
                     hl.own_was_in_world |= state.in_world && hl.started;
                     hl.own.left_world = state.left_world && hl.own_was_in_world;
+                    hl.own.travelling = state.travelling;
                     autoload::reported(&state);
                     play::failed_mods(&mut hl.own.failed_mods, state.failed_mods);
                     if let Some(reported) = state.packs {
@@ -1063,6 +1064,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                     say(t!("The mod in the game is not connected any more (game closed?)."));
                     hl.own.mod_connected = false;
                     hl.own.in_world = false;
+                    hl.own.travelling = false;
                     hl.told = PackWarnings::default();
                     host.set_host_report(hl.own.report());
                 }

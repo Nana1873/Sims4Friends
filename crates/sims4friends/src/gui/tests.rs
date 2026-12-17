@@ -382,13 +382,13 @@ fn the_save_is_offered_again_only_while_somebody_lacks_it_outside_a_round() {
 fn a_player_does_not_restart_alone_in_the_middle_of_the_session() {
     // Closed after it was in the world: only loading anew together brings it back.
     let mut l = lobby(true, [InWorld, Starting, Ready]);
-    l.players[1].detail = crate::lobby::GAME_CLOSED.into();
+    l.players[1].detail = crate::lobby::LEFT_ROUND.into();
     let mut desk = Desk::new(|g| g.session = Some(session(Role::Client, 1, l.clone())));
     desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::NoGame(true));
     desk.steps();
     assert!(!desk.shows("Start again"), "restart button");
-    assert!(desk.shows("Game closed. Once everybody has closed it, the newest save is shared."), "hint");
+    assert!(desk.shows("You left the round. Once everybody has closed the game, the newest save is shared."), "hint");
     desk.picture("game-closed");
     // While everybody loads anew.
     l.started = true;
@@ -485,7 +485,7 @@ fn one_window() {
         desk.until("the locked lobby", |d| d.shows("Start game"));
         desk.click("Start game");
         desk.until("the start", |d| d.gui().session.as_ref().is_some_and(|s| s.started));
-        desk.until("Ben leaving", |d| d.shows(sims4friends_net::host::LOST_TEXT));
+        desk.until("Ben leaving", |d| d.shows(crate::lobby::LEFT_ROUND));
         desk.click("End session");
         desk.until("the start view", |d| d.gui().session.is_none());
         // Once more in the same window.
@@ -565,7 +565,7 @@ fn german_window() {
     desk.harness.state_mut().take(Event::Started);
     desk.harness.state_mut().take(Event::NoGame(true));
     desk.steps();
-    assert!(desk.shows("Spiel läuft nicht") && desk.shows("Verbindung verloren") && desk.shows("Nochmal starten"));
+    assert!(desk.shows("Spiel läuft nicht") && desk.shows("Hat die Runde verlassen") && desk.shows("Nochmal starten"));
     desk.picture("game-not-running");
 
     let mut s = session(Role::Client, 2, lobby(true, [Ready, Ready, Syncing]));

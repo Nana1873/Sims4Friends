@@ -1844,6 +1844,7 @@ fn mod_state_reaches_the_launcher_cleaned() {
         loading: None,
         failed_mods: codes(&["bad\nname.ts4script"]),
         left_world: false,
+        travelling: false,
     };
     raw_send(&m, &Frame::json(Kind::ModState, &state));
     raw_send(&m, &Frame::json(Kind::ModState, &ModState { in_world: false, slot_name: String::new(), packs: None, loading: None, ..Default::default() }));
@@ -1854,6 +1855,7 @@ fn mod_state_reaches_the_launcher_cleaned() {
         loading: None,
         failed_mods: codes(&["bad name.ts4script"]),
         left_world: false,
+        travelling: false,
     };
     assert_eq!(ev(&events), ModEvent::State(want));
     assert_eq!(ev(&events), ModEvent::State(ModState::default()));

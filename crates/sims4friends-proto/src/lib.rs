@@ -700,6 +700,9 @@ pub struct ModState {
     /// quitting). Mid-round everybody loads anew then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_world: bool,
+    /// Out of the world on the way to the host's new lot: still playing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub travelling: bool,
 }
 
 /// Contents of `Mods/Sims4Friends/sims4friends.json`, written by the launcher, read by the mod.

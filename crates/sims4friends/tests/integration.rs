@@ -775,7 +775,7 @@ fn lobby_locks_and_starts_everybody_with_the_common_packs() {
     host.wait_all(&["  Anna  ", "starting the game"]);
     let anna_mod = FakeMod::connect(&anna_fx);
     anna.wait_line("The mod in the game is connected");
-    host.wait_all(&["  Anna  ", "in the game (main menu)"]);
+    host.wait_all(&["  Anna  ", "main menu"]);
     anna_mod.send_state(&in_world(&["EP01", "GP02"]));
     host_mod.wait_session(|s| s.locked && s.expected == vec![2]);
     let ben_mod = FakeMod::connect(&ben_fx);
@@ -783,7 +783,7 @@ fn lobby_locks_and_starts_everybody_with_the_common_packs() {
     let failed_mods = codes(&["old.ts4script"]);
     ben_mod.send_state(&sims4friends_proto::ModState { failed_mods, ..in_world(&["EP01", "GP02"]) });
     host_mod.wait_session(|s| s.locked && s.expected.is_empty());
-    host.wait_all(&["  Ben  ", "in the save", "1 mod did not load"]);
+    host.wait_all(&["  Ben  ", "playing", "1 mod did not load"]);
     ben.wait_line("Mods the game could not load: old.ts4script");
     host_mod.send_state(&sims4friends_proto::ModState { failed_mods: codes(&["a.ts4script", "b.ts4script"]), ..in_world(&["EP01", "GP02"]) });
     anna.wait_all(&["  Hosti (host)  ", "2 mods did not load"]);
@@ -792,7 +792,7 @@ fn lobby_locks_and_starts_everybody_with_the_common_packs() {
     let cache = ben_fx.pack_cache().expect("pack cache");
     assert_eq!(cache["packs"], serde_json::json!(["EP01", "GP02"]));
     assert_eq!(cache["guessed"], serde_json::json!(["FP01", "SP03"]));
-    host.wait_all(&["  Ben  ", "in the save", "Packs: 2 stay off (FP01, SP03)"]);
+    host.wait_all(&["  Ben  ", "playing", "Packs: 2 stay off (FP01, SP03)"]);
 }
 
 /// "speichern" offers the host's newer save; a client fetches it while
@@ -809,7 +809,7 @@ fn a_newer_save_reaches_the_clients_while_playing() {
     let mut m = FakeMod::connect(&fx);
     client.wait_line("The mod in the game is connected");
     m.send_state(&in_world(&[]));
-    host.wait_all(&["  Treu  ", "in the save", "Save: yes"]);
+    host.wait_all(&["  Treu  ", "playing", "Save: yes"]);
 
     host.send_line("save");
     host.wait_line("The save is unchanged; there is nothing new to hand out.");
@@ -826,7 +826,7 @@ fn a_newer_save_reaches_the_clients_while_playing() {
     client.wait_line("Save updated: Slot_5a000000.save");
     client.wait_line("The host saved anew. Please go to the main menu without saving and load the save Slot_5a000000.save again.");
     assert_eq!(std::fs::read(fx.saves().join("Slot_5a000000.save")).unwrap(), second);
-    host.wait_all_from(offered, &["  Treu  ", "in the save", "Save: yes"]);
+    host.wait_all_from(offered, &["  Treu  ", "playing", "Save: yes"]);
 
     // Under a running game nothing in the saves folder is replaced: a new slot.
     write(&fx.game_running_flag(), b"1");
@@ -1023,7 +1023,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
 
     // Anna's launcher dies; her line stays and the game keeps waiting for her.
     anna.kill();
-    host.wait_all(&["  Anna  ", "Connection lost"]);
+    host.wait_all(&["  Anna  ", "Left the round"]);
     host_mod.wait_session(|s| s.locked && s.expected == vec![1]);
     // She comes back while her game still runs.
     write(&fx.game_running_flag(), b"1");
@@ -1036,7 +1036,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
     // The game still runs without GP02 and reports only EP01.
     mod_again.send_state(&in_world(&["EP01"]));
     host_mod.wait_session(|s| s.locked && s.expected.is_empty());
-    host.wait_all_from(mark, &["  Anna  ", "in the save", "Packs: 1 stays off (GP02)"]);
+    host.wait_all_from(mark, &["  Anna  ", "playing", "Packs: 1 stays off (GP02)"]);
     assert_eq!(fx.pack_cache().expect("pack cache"), serde_json::json!({"packs": ["EP01"], "guessed": ["GP02"]}));
     assert_eq!(host.count("Anna joined"), 2, "{}", host.output());
 
@@ -1052,7 +1052,7 @@ fn locked_lobby_takes_back_its_players_and_refuses_strangers() {
     assert_eq!(anna.count("would have to be off"), 0, "{}", anna.output());
     let mark = host.mark();
     mod_again.send_state(&sims4friends_proto::ModState { in_world: false, slot_name: String::new(), packs: Some(codes(&["EP01"])), loading: None, ..Default::default() });
-    host.wait_all_from(mark, &["  Anna  ", "in the game (main menu)", "Packs: 1 stays off (GP02)"]);
+    host.wait_all_from(mark, &["  Anna  ", "main menu", "Packs: 1 stays off (GP02)"]);
     assert_eq!(fx.pack_cache().expect("pack cache"), serde_json::json!({"packs": ["EP01"], "guessed": ["GP02"]}));
     assert_eq!(fx.launches().len(), 1, "still only the first start");
     assert_eq!(host.stop(), 0, "{}", host.output());

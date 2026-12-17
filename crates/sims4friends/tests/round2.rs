@@ -129,7 +129,7 @@ fn a_newer_save_is_announced_after_a_reconnect() {
     write(&fx.game_running_flag(), b"1");
     let mut m = FakeMod::connect(&fx);
     m.send_state(&state(true, &[]));
-    host.wait_all(&["  Anna", "in the save"]);
+    host.wait_all(&["  Anna", "playing"]);
     // Nothing to say to somebody who has the save.
     assert_eq!(m.notices(Duration::from_millis(500)), Vec::<String>::new());
     px.cut();
@@ -416,7 +416,7 @@ fn a_restart_by_hand_keeps_save_and_packs() {
     // The game that runs now has all packs on.
     let old_game = FakeMod::connect(&fx);
     old_game.send_state(&state(false, &["EP01", "GP02"]));
-    host.wait_all(&["  Anna  ", "in the game (main menu)", "Save: yes"]);
+    host.wait_all(&["  Anna  ", "main menu", "Save: yes"]);
     lock(&mut host);
     host.send_line("start");
     anna.wait_line("Or by hand: Please start The Sims 4 yourself through Steam");
@@ -437,7 +437,7 @@ fn a_restart_by_hand_keeps_save_and_packs() {
     let mark = host.mark();
     let new_game = FakeMod::connect(&fx);
     new_game.send_state(&state(true, &["EP01"]));
-    host.wait_all_from(mark, &["  Anna  ", "in the save", "Packs: 1 stays off (GP02)"]);
+    host.wait_all_from(mark, &["  Anna  ", "playing", "Packs: 1 stays off (GP02)"]);
     assert_eq!(fx.pack_cache().unwrap()["packs"], serde_json::json!(["EP01", "GP02"]));
     assert_eq!(anna.count("not everybody in this round has"), 1, "{}", anna.output());
 }
@@ -457,7 +457,7 @@ fn a_sudden_loss_of_packs_is_not_taken_over() {
     m.send_state(&state(false, &["EP01"]));
     host.wait_line("The game runs without 5 of your packs: Get Together, City Living, Outdoor Retreat and 2 more");
     m.send_state(&state(true, &["EP01"]));
-    host.wait_all(&["Hosti (host, you)", "in the save"]);
+    host.wait_all(&["Hosti (host, you)", "playing"]);
     assert_eq!(host.count("The game runs without"), 1, "{}", host.output());
     assert_eq!(h.pack_cache().unwrap()["packs"], serde_json::json!(all));
     // The next start has them again.
@@ -489,7 +489,7 @@ fn a_restart_before_the_game_appears_keeps_the_packs() {
     let m = FakeMod::connect(&h);
     let mark = host.mark();
     m.send_state(&state(true, &["EP01"]));
-    host.wait_all_from(mark, &["Hosti (host, you)", "in the save"]);
+    host.wait_all_from(mark, &["Hosti (host, you)", "playing"]);
     assert_eq!(h.pack_cache().unwrap()["packs"], serde_json::json!(["EP01", "SP03"]));
     // Seen and ended: the list has done its job.
     drop(m);
@@ -530,7 +530,7 @@ fn a_restarted_client_does_not_start_the_game_twice() {
     host.send_line("start");
     anna.wait_line("click “Resume Game”");
     anna.kill();
-    host.wait_all(&["  Anna  ", "Connection lost"]);
+    host.wait_all(&["  Anna  ", "Left the round"]);
     let mut anna = start_client(&fx, "Anna", "code", port, &[]);
     anna.wait_line("Sims4Friends has only just started The Sims 4");
     anna.wait_line("click “Resume Game”");
@@ -575,7 +575,7 @@ fn a_guessed_pack_stays_a_guess() {
         write(&fx.game_running_flag(), b"1");
         let m = FakeMod::connect(&fx);
         m.send_state(&state(true, &["EP01"]));
-        host.wait_all(&["  Anna  ", "in the save", "guessed", "(GP02)"]);
+        host.wait_all(&["  Anna  ", "playing", "guessed", "(GP02)"]);
         assert_eq!(fx.pack_cache().unwrap()["packs"], serde_json::json!(["EP01"]));
     }
     // Once the game runs with it, it is confirmed.
@@ -585,7 +585,7 @@ fn a_guessed_pack_stays_a_guess() {
     anna.wait_line("Joined");
     let m = FakeMod::connect(&fx);
     m.send_state(&state(true, &["EP01", "GP02"]));
-    let line = host.wait_all(&["  Anna  ", "in the save"]);
+    let line = host.wait_all(&["  Anna  ", "playing"]);
     assert!(!line.contains("guessed"), "{line}");
     assert_eq!(fx.pack_cache().unwrap()["packs"], serde_json::json!(["EP01", "GP02"]));
 }

@@ -821,6 +821,7 @@ class HostTest(HostCase):
         fake.tick()
         self.assertEqual([p for p, _m in self.link.controls(kind="host_away")], [3])
         self.assertFalse(self.rt.mod_state()[5])                     # a travel: the round goes on
+        self.assertTrue(self.rt.mod_state()[6])                      # on the way
         self.link.take()
         fake.zone = sys.modules["zone"].Zone(78)
         fake.finish_loading()
@@ -846,6 +847,7 @@ class HostTest(HostCase):
         fake.zone.is_zone_shutting_down = True
         fake.tick()
         self.assertTrue(self.rt.mod_state()[5])                      # no travel: everybody loads anew
+        self.assertFalse(self.rt.mod_state()[6])
         fake.zone = sys.modules["zone"].Zone(78)
         fake.finish_loading()
         fake.tick()
@@ -2783,11 +2785,13 @@ class ClientTest(GameCase):
         fake.zone.is_zone_shutting_down = True
         fake.tick()
         self.assertFalse(self.rt.mod_state()[5])                     # a travel: the round goes on
+        self.assertTrue(self.rt.mod_state()[6])                      # on the way
         self.link.take()
         fake.zone = sys.modules["zone"].Zone(78)
         fake.finish_loading()
         fake.tick()
         self.assertTrue(self.rt.client.active)
+        self.assertFalse(self.rt.mod_state()[6])
         ready = self.link.controls(0, "ready")[-1][1]
         self.assertEqual(ready["save"]["zone"], 78)
         self.assertFalse(ready["ran"])

@@ -818,6 +818,7 @@ impl Joiner<'_> {
                         self.own.in_world = state.in_world;
                         self.was_in_world |= state.in_world;
                         self.own.left_world = state.left_world && self.was_in_world;
+                        self.own.travelling = state.travelling;
                         autoload::reported(&state);
                         play::failed_mods(&mut self.own.failed_mods, state.failed_mods);
                         if let Some(reported) = state.packs {
@@ -836,6 +837,7 @@ impl Joiner<'_> {
                         say(t!("The mod in the game is not connected any more (game closed?)."));
                         self.own.mod_connected = false;
                         self.own.in_world = false;
+                        self.own.travelling = false;
                         self.told = PackWarnings::default();
                     }
                     Ev::Mod(ModEvent::Game(msg)) => {

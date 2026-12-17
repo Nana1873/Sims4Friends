@@ -613,14 +613,9 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
             };
             Cell::Bar(*done as f32 / *total as f32, text)
         }
-        // A player of the locked lobby who may come back.
-        (_, PlayerState::Checking) if p.detail == sims4friends_net::host::LOST_TEXT => {
-            Cell::Dot(WARN, lobby::detail_text(&p.detail))
-        }
-        (_, PlayerState::Starting) if p.detail.starts_with(lobby::NO_GAME) => Cell::Dot(WARN, lobby::detail_text(lobby::NO_GAME)),
-        (_, PlayerState::Starting) if p.detail.starts_with(lobby::GAME_CLOSED) => {
-            Cell::Dot(WARN, lobby::detail_text(lobby::GAME_CLOSED))
-        }
+        // Closed, main menu, connection lost: one state, nobody waits for it.
+        _ if lobby::left_round(p) => Cell::Dot(WARN, lobby::status_text(p)),
+        (_, PlayerState::Starting) if p.detail.starts_with(lobby::NO_GAME) => Cell::Dot(WARN, lobby::status_text(p)),
         (_, state) => Cell::Dot(if done { GOOD } else { WARN }, lobby::state_text(state).to_string()),
     };
     let save = match &l.save {
@@ -641,9 +636,12 @@ fn player_row(p: &LobbyPlayer, l: &Lobby, s: &Session) -> Row {
         }
         None => Cell::Strong(name),
     };
-    // That packs are only guessed is no news in the window.
-    let shown: Vec<&str> = p.detail.split("; ").filter(|part| *part != lobby::PACKS_GUESSED).collect();
-    let hint = lobby::detail_text(&shown.join("; "));
+    // That packs are only guessed is no news in the window; the state is in its column.
+    let shown = LobbyPlayer {
+        detail: p.detail.split("; ").filter(|part| *part != lobby::PACKS_GUESSED).collect::<Vec<_>>().join("; "),
+        ..p.clone()
+    };
+    let hint = lobby::remarks(&shown);
     Row { cells: vec![name, status, save, off], hint }
 }
 
@@ -747,7 +745,7 @@ fn actions(gui: &mut Gui, ui: &mut Ui) {
     let reloading = !s.reload.is_empty() || s.lobby.as_ref().is_some_and(|l| l.reloading);
     // A player whose game was closed in the middle of the session does not
     // start it again alone: that would load the old state (everybody loads anew).
-    let closed = !host && s.mine().is_some_and(|p| p.detail.starts_with(lobby::GAME_CLOSED));
+    let closed = !host && s.mine().is_some_and(lobby::left_round);
     // Only while somebody still needs the save: in a running round the
     // players get the host's state live.
     let save_missing = host
@@ -824,8 +822,8 @@ fn status_text(s: &Session) -> (String, bool) {
     if s.role != Role::Host && s.lobby.as_ref().is_some_and(|l| l.reloading) {
         return (t!("Everybody loads anew: quit the game without saving. Then the newest save is shared."), true);
     }
-    if s.role != Role::Host && s.mine().is_some_and(|p| p.detail.starts_with(lobby::GAME_CLOSED)) {
-        return (t!("Game closed. Once everybody has closed it, the newest save is shared."), false);
+    if s.role != Role::Host && s.mine().is_some_and(lobby::left_round) {
+        return (t!("You left the round. Once everybody has closed the game, the newest save is shared."), false);
     }
     let waiting = s.waiting_for();
     if !waiting.is_empty() {

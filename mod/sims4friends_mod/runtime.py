@@ -422,12 +422,15 @@ class Runtime(object):
     # ------------------------------------------------------------ mod state
 
     def mod_state(self):
-        """(in_world, slot_name, packs, loading, failed_mods, left_world) as the launcher gets it in ModState."""
+        """(in_world, slot_name, packs, loading, failed_mods, left_world, travelling) as the launcher gets it
+        in ModState."""
         slot = ""
         if self.world_ready:
             slot = self.hooks.save_info().get("slot_name") or ""
+        ctl = self.controller()
+        travelling = not self.world_ready and ctl is not None and ctl.on_the_way()
         return (self.world_ready, slot, self.hooks.running_packs(), self.loading, self.scripts.failed(),
-                self.left_world and not self.world_ready)
+                self.left_world and not self.world_ready, travelling)
 
     def _send_mod_state(self):
         """Sends ModState if it differs from the last one the launcher got.
@@ -829,6 +832,10 @@ class HostCtl(object):
                 peer.name = name
         self._settle_windows()
         self._update_wait()
+
+    def on_the_way(self):
+        """The own game travels to a new lot (the lobby shows it as playing)."""
+        return self.travel is not None
 
     def on_world_ready(self):
         if not any(peer.travelling for peer in self.peers.values()):
@@ -2050,6 +2057,10 @@ class ClientCtl(object):
     def on_session(self, session, role_changed):
         if role_changed and self.rt.world_ready:
             self._activate()
+
+    def on_the_way(self):
+        """The own game follows the host's travel (the lobby shows it as playing)."""
+        return self.travel_zone is not None
 
     def on_world_ready(self):
         if self.travel_zone is not None and self.travel_zone != self.rt.zone_id:

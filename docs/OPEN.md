@@ -64,7 +64,7 @@ In this order. After a test also change the table above.
    - Windows of the host (Esc menu, "Change outfit", career questions) no longer stop the world while players are ready; the
      pause button does. Checked in the game (the clock runs on), test: `tools/gametest/window_test.sh`.
    - Somebody who quits their game does not hold up the others. A game that is slow to come up at the first start is still
-     waited for (lobby: “Game closed” instead of “Game not running”). Nobody waits for a player who left the session or
+     waited for (lobby: “Left the round” instead of “Game not running”). Nobody waits for a player who left the session or
      lost the connection either; its open windows go to the host player at once. Checked in the launcher test and
      simulated in the game (`tools/gametest/quit_test.sh`, Dec 17). Back to the main menu in the middle of the round
      counts the same (the mod tells a travel apart): checked in the game for the host (`tools/gametest/menu_test.sh`,
@@ -73,7 +73,7 @@ In this order. After a test also change the table above.
      player is refused until the round is over (its launcher keeps trying), then comes back with the newest save.
      Checked in the launcher test only.
    - Loading anew together instead of joining again, without a button: If somebody quits their game in the middle of the
-     round (host: mod gone and game closed; player: lobby detail “Game closed”), everybody gets the hint, the host saves
+     round (closed, back in the main menu or connection lost; lobby: “Left the round”, one state for all three), everybody gets the hint, the host saves
      and quits, the others quit without saving. As soon as the game is closed for everybody, the save is read in and handed
      out, the round ends (`Host::end_round`, `Lobby.started`), the lobby stays locked, and the host presses “Start game”.
      A player's start waits until its old game has closed completely. No “Start again” in the middle of the round (it would load the old state). Checked in the game as host alone
@@ -171,7 +171,7 @@ a DST decoder would be new.
 - A pack can have a complete folder although the game reports it as not available (seen on one PC with SP83 and SP84). If
   such a pack is only guessed from the folders and gets switched off, it stays "guessed" and the lobby shows it as off.
   Only the display is wrong; nothing to do.
-- “in the save” only means that some world is loaded; a wrong save is not noticed in the lobby.
+- “playing” only means that some world is loaded (or the game travels to the host's new lot); a wrong save is not noticed in the lobby.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it
