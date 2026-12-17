@@ -5,47 +5,48 @@ Quoted texts in “…” are the English texts of launcher and mod.
 ## What has been tested how
 
 - **Simulated:** in the real game on one PC; the host or the other players were imitated by a script.
-- **Real players:** several people, each with their own game. So far one round: Dec 15, three players over a tunnel, before
-  the changes of Dec 16.
+- **Real players:** several people, each with their own game. Two rounds: Dec 15, three players over a tunnel, before
+  the changes of Dec 16; Dec 17, two players over a tunnel with 0.6.1 (two travels, one loading anew).
 - Dec 17, game 1.130.87: the simulated tests of travelling, windows of the host, buy mode at host and player, loading
   anew and the player role repeated with a new test save of the base game; all as before. A purchase the host refused
   stayed on the player's screen until then.
-- ✅ works, 🟡 partly (see the note), ❌ not yet: at most automatic tests. Numbers: the details under “Next”.
+- ✅ works, 🟡 partly (see the note), ❓ not seen yet: at most automatic tests. Numbers: the details under “Next”.
 
 | What | Simulated | Real players | Note |
 |---|---|---|---|
 | Lobby, loading, playing, speed changed by players, saving | ✅ | ✅ | saving halts everybody for 1–5 s (5) |
 | Players drag items | ✅ | ✅ | Dec 17, 0.6.0: a guitar out of the Sim's inventory, placed, moved, played, put back |
-| Selling from the Sim's inventory: sale area (single, stack), multiple selection | ✅ | ❌ | Dec 17, with five photos of a player |
-| Photos: the others see the picture, the host's save keeps it | ✅ | ❌ | Dec 17, as host and as player, also after a travel, the other side imitated |
+| Selling from the Sim's inventory: sale area (single, stack), multiple selection | ✅ | ✅ | Dec 17, with five photos of a player; real players Dec 17 |
+| Photos: the others see the picture, the host's save keeps it | ✅ | ✅ | Dec 17, also after a travel and after loading anew |
 | Travelling together | ✅ | ✅ | |
-| Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods and the panels |
-| Windows of the host do not stop the world (2) | ✅ | ❌ | |
-| Somebody quits and does not hold up the others (2) | ✅ | ❌ | |
-| Loading anew together in the middle of a round (2) | 🟡 | ❌ | only the host alone |
-| Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | ❌ | |
-| Buy mode: objects only the host knows (3) | 🟡 | ❌ | not those standing on furniture |
-| Household inventory, also for whoever was still loading (3) | ✅ | ❌ | |
-| Household inventory after travelling (3) | 🟡 | ❌ | at the host; not what the player's game makes of it |
-| Undoing a sale: quality and contents come back (3) | 🟡 | ❌ | only a rug |
-| Two players at the same object (3) | ❌ | ❌ | only possible with real players |
-| Windows only at the player they concern | 🟡 | ❌ | choosing a trip: yes; photo: went to the right player. Not: notebook, spellbook, university enrollment, action plans |
-| Windows go to whoever last gave the Sim an order | ❌ | ❌ | |
-| Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | 🟡 | ❌ | questions for a player not in the world yet: yes; Sim bar and queues not looked at |
-| Click on a Sim that somebody already controls | ❌ | ❌ | |
-| Job events: travelling along (7), report and medal, promotion (16, 166) | ❌ | ❌ | could not be reproduced |
-| The household loads by itself | 🟡 | ❌ | at the host; not with advertising in the menu, other resolutions or game versions |
-| Loading a household with a pack switched off | 🟡 | ❌ | a save that needs a pack the game does not load: the game asks for a restart, the household does not load by itself |
-| Texts in the game in English and German | 🟡 | ❌ | console and hints: yes |
-| `bb.`/`build_buy.` commands and Create a Sim blocked for players | 🟡 | ❌ | the host refuses them; the player's own block only in automatic tests |
-| New log lines at the player (menu times, backlog, silence) | 🟡 | ❌ | at the host: yes |
-| Joining with “Admit” and the search through a real tunnel | ❌ | ❌ | |
-| Lobby: mods the game could not load (8) | ✅ | ❌ | |
-| Launcher: update from GitHub | ✅ | ❌ | from the real 0.5.2 to 0.6.0 on one PC (Dec 17) |
-| Launcher: update from the host, choosing folders, “Fix all” with the firewall | ❌ | ❌ | |
-| Windows 10 | ❌ | ✅ | a player with the LTSC edition |
-| Linux | ❌ | ❌ | |
-| Long sessions | ❌ | ❌ | |
+| Complete copy of the host's world after travelling (1) | ✅ | ✅ | Dec 17: outfits, inventory, relationships, mood, money and photos the same |
+| Windows of the host do not stop the world (2) | 🟡 | 🟡 | Esc menu: yes; the travel map still does (see “Known bugs”) |
+| Somebody quits and does not hold up the others (2) | ✅ | ✅ | |
+| Loading anew together in the middle of a round (2) | 🟡 | ✅ | photos, furniture and money still there |
+| Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | 🟡 | Dec 17: bought, a tap on a counter, sold, a purchase undone (full money back), one piece put into the household inventory; moving, rotating, walls and tables by the player not seen in the log |
+| Buy mode: objects only the host knows (3) | 🟡 | ❓ | not those standing on furniture |
+| Household inventory, also for whoever was still loading (3) | ✅ | 🟡 | Dec 17: a player put something in; taking out not seen in the log |
+| Household inventory after travelling (3) | 🟡 | ❓ | at the host; not what the player's game makes of it |
+| Undoing a sale: quality and contents come back (3) | 🟡 | ❓ | only a rug |
+| Two players at the same object (3) | ❓ | 🟡 | see “Known bugs” |
+| Windows only at the player they concern | 🟡 | 🟡 | Dec 17: one question at the wrong player (see “Known bugs”); choosing a trip: yes; photo: went to the right player. Not: notebook, spellbook, university enrollment, action plans |
+| Windows go to whoever last gave the Sim an order | ❓ | ❓ | |
+| Open questions wait for their player and come back; Sim bar and queues sent anew on becoming ready | 🟡 | ❓ | questions for a player not in the world yet: yes; Sim bar and queues not looked at |
+| Click on a Sim that somebody already controls | ❓ | ✅ | |
+| Job events: travelling along (7), report and medal, promotion (16, 166) | ❓ | ❓ | could not be reproduced |
+| The household loads by itself | 🟡 | 🟡 | Dec 17: twice at the host (2560 x 1440), at the player (3840 x 2160) the last time, once not (see “Known bugs”); not with advertising in the menu or other game versions |
+| Loading a household with a pack switched off | 🟡 | ❓ | a save that needs a pack the game does not load: the game asks for a restart, the household does not load by itself |
+| Texts in the game in English and German | 🟡 | 🟡 | console and hints: yes; Dec 17: German at both players, English not yet |
+| `bb.`/`build_buy.` commands and Create a Sim blocked for players | 🟡 | ❓ | the host refuses them; the player's own block only in automatic tests |
+| New log lines at the player (menu times, backlog, silence) | 🟡 | 🟡 | Dec 17 at the player: menu times (29, median 172 ms, at most 516 ms) and silence yes; there was no backlog to report |
+| Joining with “Admit” and the search through a real tunnel | ❓ | ✅ | Dec 17: the player found the host in the list and was admitted |
+| Lobby: mods the game could not load (8) | ✅ | ❓ | |
+| Launcher: update from GitHub | ✅ | ✅ | Dec 17: from the real 0.5.2 to 0.6.0 on one PC; worked for the players too |
+| Launcher: “Fix all” with the firewall | ❓ | ✅ | Dec 17: works, but too easy to overlook; since then a note at the top of the page, not seen by players yet |
+| Launcher: update from the host, choosing folders | ❓ | ❓ | |
+| Windows 10 | ❓ | ✅ | a player with the LTSC edition |
+| Linux | ❓ | ❓ | |
+| Long sessions | ❓ | ❓ | |
 
 ## Next
 
@@ -168,6 +169,29 @@ the same across game updates (else fall back to the tiles). Package index reader
 a DST decoder would be new.
 
 ## Known bugs and limits
+
+Seen by real players on Dec 17 (0.6.1), not fixed yet:
+
+- Recolouring a placed object in the player's buy mode does not reach the host; the player's log shows none of the traced
+  calls for it. Candidate, not checked in the game: `objects.system.c_api_set_object_state_index` (not hooked).
+- A player holds an object in buy mode while the host moves the same one: at the player it turns invisible and its old place
+  stays blocked. The program tells the scripts nothing when an object is picked up, so the mod does not know it is held.
+- The host's travel map stops the world (`clock.request_pause travelMap`); `rules.MODAL_HANDLES` does not know that handle.
+  Build mode of the host stops it too (`clock.build_buy_pause_unpause`): to be decided.
+- A question whether the host's Sim likes something came to the player. The only candidate in the log names the player's Sim
+  as its owner and no second Sim, so `windows.recipients` went by what the message says. It was answered with a number
+  instead of OK/cancel; in the scripts `AdventureMoment._get_dialog` (owner: the Sim doing the interaction) and
+  `_dialog_multi_tested_response` (owner: the receiver) fit, not settled which. The host's Sim can then only be in the text.
+  Next: log the text key and the Sims named in the text for such questions, then decide who gets them.
+- The household once did not load by itself at a player: one click on the menu, then the player started it by hand. Seven
+  seconds after the click a newer save of the host arrived, with the request to load anew. Either that got in the way, or the
+  click led nowhere: `autoload::Plan` takes any other picture after it as success, also if the menu comes back. Not settled.
+- First start of the round: the host's game reported only 70 packs (without EP15 to EP21 and SP46 and up) although just five
+  were switched off; 111 at the next start, with the same options. The household did not load, both started again. Why the
+  game left them out is not in the log, and the launcher said nothing about it.
+- The lobby says “main menu” while the household is loading, and the hint with the save's name is cut off in the window.
+- Social interactions of one player's Sim with another player's Sim are said to cancel what that one is doing. The game's own
+  priorities decide that; which rule it is has not been looked at in the game.
 
 - Pictures the program makes outside of photo mode are not sent along: composed pictures (`notify_image_composited`) and
   tattoos drawn by a player. Not looked at whether the others see them.
