@@ -27,7 +27,7 @@ DENY = (
 # Only modules the game ships for certain (plus the package's own).
 ALLOWED_IMPORTS = {
     "base64", "collections", "contextlib", "json", "os", "queue", "socket", "struct", "sys", "threading", "time",
-    "traceback", "types", "gc", "weakref", "select", "re", "zipfile", "_ctypes",
+    "traceback", "types", "gc", "weakref", "select", "re", "zipfile", "_ctypes", "hashlib",
     # game modules, imported lazily inside functions
     "build_buy", "omega", "game_services", "sims4", "zone", "services", "clock", "distributor", "protocolbuffers", "ui",
     "situations", "objects", "server", "server_commands", "routing", "interactions", "graph_algos", "zone_spin_up_service",

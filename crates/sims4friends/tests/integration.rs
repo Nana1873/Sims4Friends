@@ -101,6 +101,22 @@ fn host_and_three_clients_exchange_game_frames() {
         }
     }
 
+    // The picture of a photo (control message, at most 1 MiB as base64) stays ahead of the command that shows it, and a
+    // player who comes back gets 8 MiB of pictures at once without being dropped.
+    let picture = noise(1_400_000, 3);
+    mods[0].send_game(HOST_PEER, 3, &picture);
+    mods[0].send_game(HOST_PEER, 2, b"take photo");
+    assert!(host_mod.expect_game().data == picture);
+    assert_eq!(host_mod.expect_game().data, b"take photo");
+    for _ in 0..8 {
+        host_mod.send_game(ids[0], 3, &picture);
+    }
+    host_mod.send_game(ids[0], 1, b"new photo");
+    for _ in 0..8 {
+        assert!(mods[0].expect_game().data == picture);
+    }
+    assert_eq!(mods[0].expect_game().data, b"new photo");
+
     // One client leaves cleanly.
     let mut cleo = clients.pop().unwrap();
     assert_eq!(cleo.stop(), 0, "{}", cleo.output());

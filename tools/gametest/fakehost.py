@@ -1,7 +1,7 @@
 # launcher of a host with two imitated players (1 and 2). Lines appended to CMD: "<player> <command> args..." 
-import sys,os,time,struct,select,socket,threading; sys.path.insert(0,"mod/tools"); sys.dont_write_bytecode=True
+import base64,sys,os,time,struct,select,socket,threading; sys.path.insert(0,"mod/tools"); sys.dont_write_bytecode=True
 import replay_host as rh
-from sims4friends_mod import proto, wire, pbwire as p, gamehooks
+from sims4friends_mod import photos, proto, wire, pbwire as p, gamehooks
 port,token=proto.read_mod_config(sys.argv[1]); log=rh.Log(sys.argv[2],echo=False); CMD=sys.argv[3]; open(CMD,"w").close()
 ids=gamehooks.ids(); watch=set(); seqs={1:0,2:0}; save={}
 def tree(d,depth=0):
@@ -81,5 +81,11 @@ while True:
             log("-> session locked=%s expected=%s players=%s"%(w[1],exp,w[3])); continue
         if w[1]=="drop":   # <player> drop <obj> x y z
             cmd(int(w[0]),wire.DROP_COMMAND,[wire.encode_drop(int(w[2]),[int(os.environ['HOME_ZONE']),0,1],[float(x) for x in w[3:6]]+[0.0,-0.382683,0.0,0.923880],0,None,0)]); continue
+        if w[1]=="photo":  # <player> photo <sim> <jpeg files>: photos with these pictures
+            args=["2,0,0,"+w[2]]
+            for path in w[3:]:
+                data=open(path,"rb").read(); n=photos.number_for(data,0x8800000000000001); ctl(int(w[0]),"photo",id=n,jpeg=base64.b64encode(data).decode())
+                args.append("%d,%d,%d,0,0,0,,happy"%(n,photos.TYPE,photos.GROUP))
+            cmd(int(w[0]),photos.COMMAND,args); continue
         if w[1].startswith('travel.'): cmd(int(w[0]),w[1],w[2:]); continue
         cmd(int(w[0]),w[1],[int(x) if x.lstrip("-").isdigit() else float(x) if x.replace(".","").replace("-","").isdigit() else x for x in w[2:]])

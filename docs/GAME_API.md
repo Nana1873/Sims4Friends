@@ -549,9 +549,14 @@ n.show_dialog()
     `photography.get_photo_list 2,0,0,<sim> <instance>,<type>,<group>,…,<mood>`: only the resource key of each picture (type
     3901600607), never the picture. Without a photo the list is empty. The host then creates the photo object with that
     key (`Photography.create_photo_from_photo_data`) and sends the others only that key (operations 72 and 172, at most
-    163 bytes); a program without the picture shows a black area. Two starts of the game with the same save, one as host
-    and one as player, gave the first photo the same instance (9799832789158199297) but another group (8388866, 8388608;
-    reason unknown). [A] So instances of two PCs can clash.
+    163 bytes); a program without the picture shows a black area, also if the picture comes after the photo.
+  - Pictures of photos (program's memory and game, Dec 17): a JPEG (seen: 144 x 108 to 512 x 341 pixels, 15 to 91 KB) in a
+    database of the program itself (`clientDB.package`), type 3901600607, group 0x800000. The `<group>` in the command is
+    0x800000 | photo style; the program makes the version with the style from the plain one. Instance: bits 59 to 63 say how
+    the picture is shown, the rest is a counter (highest number seen + 1), so two PCs give the same number to different
+    pictures. Saving from the menu takes the pictures of existing photos into the save under the same number;
+    `persistence.save_to_new_slot` from a script did not. The scripts cannot reach that database; `photos.py` uses the
+    program's own functions for reading and writing.
   - Answers to a command, without an owner: `TRAVEL_MENU_INFO` (157), `TRAVEL_VIEW_HOUSEHOLDS_INFO` (188),
     `SIM_SERVER_RESPONSE_FAILED` (119, cancelling refused; also comes without a command, then to everybody).
   - `TRAVEL_GROUP_LIST` (197) still goes to everybody: the game also sends it when a travel group is made or ends.

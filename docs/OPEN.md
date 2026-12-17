@@ -16,7 +16,8 @@ Quoted texts in “…” are the English texts of launcher and mod.
 |---|---|---|---|
 | Lobby, loading, playing, speed changed by players, saving | ✅ | ✅ | saving halts everybody for 1–5 s (5) |
 | Players drag items | ✅ | ✅ | Dec 17, 0.6.0: a guitar out of the Sim's inventory, placed, moved, played, put back |
-| Photos: taking one, hanging it on the wall | 🟡 | ❌ | only the photographer sees the picture (see “Known bugs”) |
+| Selling from the Sim's inventory: sale area (single, stack), multiple selection | ✅ | ❌ | Dec 17, with five photos of a player |
+| Photos: the others see the picture, the host's save keeps it | ✅ | ❌ | Dec 17, as host and as player, also after a travel, the other side imitated |
 | Travelling together | ✅ | ✅ | |
 | Complete copy of the host's world after travelling (1) | ✅ | ❌ | look at outfits from mods and the panels |
 | Windows of the host do not stop the world (2) | ✅ | ❌ | |
@@ -168,11 +169,8 @@ a DST decoder would be new.
 
 ## Known bugs and limits
 
-- **Photos: only the photographer's PC has the picture.** Everybody else gets the object with the number of the picture; at
-  the host a photo with a made-up number hung on the wall as a black frame (seen in the game, Dec 17; a real photo of
-  another PC not looked at). The numbers of two PCs might also clash (GAME_API 8.1), then a player would see a wrong
-  picture. To do: send the picture along. First find out where the game keeps it (no file of its own appeared) and whether
-  it gets into the host's save.
+- Pictures the program makes outside of photo mode are not sent along: composed pictures (`notify_image_composited`) and
+  tattoos drawn by a player. Not looked at whether the others see them.
 - If a player leaves a question of the game unanswered, the Sims in that conversation stand still until it is answered
   (seen in the game, Dec 17: a Yes/No question stopped four Sims). When the player leaves, the host gets the question.
 - When a player becomes ready, the host's mod needs about 0.6 s in that tick (measured in the game): a short jerk at the

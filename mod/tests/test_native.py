@@ -69,7 +69,7 @@ class FindTest(unittest.TestCase):
             return True
 
         class Here(native.Program):
-            def _find(self, start):
+            def _find(self):
                 return ctypes.cast(function, ctypes.c_void_p).value
         program = Here()
         self.assertEqual(program.threads()[0], threading.get_ident())

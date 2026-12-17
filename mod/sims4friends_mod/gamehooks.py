@@ -151,14 +151,16 @@ def _wrap_parse_args(st, original):
         if handler is None:
             return original(spec, args, account)
         st["pending"] = None
-        veto = False
+        answer = None
         try:
             # The handler sees the raw arguments (and may forward them to
             # the host) before the local game tries to interpret them.
-            veto = handler(spec, tuple(args), account) is True
+            answer = handler(spec, tuple(args), account)
         except Exception:
             _hook_error(st, "parse_args")
-        if not veto:
+        if isinstance(answer, tuple):
+            args = answer                          # run it, with these arguments
+        if answer is not True:
             return original(spec, args, account)   # raises -> the command never runs, as without the mod
         try:
             result = original(spec, args, account)

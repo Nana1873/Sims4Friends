@@ -297,6 +297,11 @@ host while a player is ready, as it always does at the player. The pause button 
 - Household inventory: the steps `store` and `take`. At the host the same handler hears of every change, whoever makes it
   (`HostCtl.on_buy_call`), and tells all players (`stock`); their game repeats it (`ClientCtl._stock`).
   With `ready` a player reports what is in its inventory (`stock_ids`) and gets the difference (`HostCtl._compare_stock`).
+- **Pictures of photos** (`photos.py`): the game sends only the number of a picture. The mod of whoever took the photo reads
+  the JPEG out of the program, gives it a number made from its content and sends it (`photo`) ahead of the command; the host
+  checks it, puts it into its own program and passes it on. With `ready` a player gets the newest pictures of the round
+  again, ahead of the copy of the world. If the places in the program are not found (after a patch), the others see a black
+  photo as before.
 
 ## Whose window is it?
 

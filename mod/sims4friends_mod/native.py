@@ -101,8 +101,9 @@ def _relay(order):
 _kept = []      # what the window's thread may still touch: never freed
 
 
-class Program(object):
-    """The running game's program. Used on the script thread only."""
+class Memory(object):
+    """The running game's program: reading its memory, calling its functions.
+    Used on the script thread only."""
 
     def __init__(self):
         import _ctypes      # the only part of it that the game ships
@@ -129,10 +130,35 @@ class Program(object):
 
         self._address = _ctypes.addressof
         self._char = Char
-        kernel, user = Library("kernel32.dll"), Library("user32.dll")
-        start = prototype(Pointer, Pointer)(("GetModuleHandleW", kernel))(None)
-        if not start:
+        self._types = prototype, Pointer, Dword, Bool
+        self._library = Library
+        self._start = prototype(Pointer, Pointer)(("GetModuleHandleW", Library("kernel32.dll")))(None)
+        if not self._start:
             raise NativeError("program not found")
+
+    def _parts(self):
+        """-> (address, size) of the code and of the read-only data."""
+        parts = sections(self._memory(self._start, 4096).raw)
+        if b".text" not in parts or b".rdata" not in parts:
+            raise NativeError("program parts missing")
+        return [(self._start + at, size) for at, size in (parts[b".text"], parts[b".rdata"])]
+
+    def _memory(self, address, size):
+        return (self._char * size).from_address(address)
+
+    def _buffer(self, data):
+        out = (self._char * max(len(data), VALUE_SIZE))()
+        out[:len(data)] = data
+        return out
+
+
+class Program(Memory):
+    """The menu of the program and the thread of its window."""
+
+    def __init__(self):
+        super(Program, self).__init__()
+        prototype, Pointer, Dword, _bool = self._types
+        kernel, user = self._library("kernel32.dll"), self._library("user32.dll")
         self._thread_id = prototype(Dword)(("GetCurrentThreadId", kernel))
         self._process_id = prototype(Dword)(("GetCurrentProcessId", kernel))
         self._next_window = prototype(Pointer, Pointer, Pointer, Pointer, Pointer)(("FindWindowExW", user))
@@ -149,22 +175,11 @@ class Program(object):
         self._hook = None
         self._order = self._relay_at = self._thread = None
         self.last = None        # (returned, type, value) of the last call, for the log
-        self._target = self._find(start)
+        self._target = self._find()
 
-    def _find(self, start):
-        parts = sections(self._memory(start, 4096).raw)
-        if b".text" not in parts or b".rdata" not in parts:
-            raise NativeError("program parts missing")
-        code, texts = [(start + at, size) for at, size in (parts[b".text"], parts[b".rdata"])]
+    def _find(self):
+        code, texts = self._parts()
         return code[0] + find_call(self._memory(*code), self._memory(*texts))
-
-    def _memory(self, address, size):
-        return (self._char * size).from_address(address)
-
-    def _buffer(self, data):
-        out = (self._char * max(len(data), VALUE_SIZE))()
-        out[:len(data)] = data
-        return out
 
     def threads(self):
         """(this thread, thread of the game's window or None)"""

@@ -799,6 +799,10 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
             fake.executed.append((name, args, kwargs, active.sim_id if active else None))
         return note
 
+    @Command("photography.get_photo_list", command_type=CommandType.Live)
+    def get_photo_list(*photo_list, _connection=None):
+        record("photography.get_photo_list")(*photo_list)
+
     @Command("interactions.choices", command_type=CommandType.Live)
     def generate_choices(target_id: int = 0, _connection=None):
         record("interactions.choices")(target_id)

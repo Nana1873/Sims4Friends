@@ -10,6 +10,7 @@ Roles (from the launcher's Session message):
   client - after the world is loaded: freeze and mute the local simulation,
            play the host's stream into the local client, forward commands
 """
+import base64
 import collections
 import contextlib
 import os
@@ -21,6 +22,7 @@ from . import lang
 from . import log
 from . import native
 from . import pbwire
+from . import photos
 from . import proto
 from . import record
 from . import rules
@@ -110,6 +112,7 @@ class Runtime(object):
         self.local_only = 0          # >0 while the mod itself sends to the local client
         self.host = HostCtl(self)
         self.client = ClientCtl(self)
+        self.photos = photos.Photos()
         self.throttle = log.Throttle(10.0)
         self._status_due = 0.0
         self._notices = collections.deque(maxlen=PENDING_NOTICES)
@@ -379,6 +382,8 @@ class Runtime(object):
             if old is not None:
                 old.deactivate(lang.wire("role change"))
             log.info("Role: %s -> %s" % (old_role, new_role))
+        if session is not None and new_role == proto.ROLE_IDLE:
+            self.photos.shared.clear()      # the round is over, not just the launcher gone for a moment
         self.session = session
         self.role = new_role
         self._apply_role_handlers()
@@ -460,6 +465,22 @@ class Runtime(object):
 
     def send_control(self, peer, kind, **fields):
         return self.send(peer, proto.CH_CONTROL, wire.encode_control(kind, **fields))
+
+    def send_photo(self, peer, number, data):
+        return self.send_control(peer, "photo", id=number, jpeg=base64.b64encode(data).decode("ascii"))
+
+    def take_photo(self, message, name):
+        """The picture of a photo arrived from `name` -> (number, picture), None if it is none."""
+        number = message.get("id")
+        try:
+            data = base64.b64decode(message.get("jpeg") or "", validate=True)
+            kept = self.photos.receive(number, data)
+        except (photos.PhotoError, TypeError, ValueError) as exc:
+            log.warn("Photo of %s refused: %s" % (name, exc))
+            return None
+        log.info("Photo of %s: picture %d with %d bytes%s" % (
+            name, number, len(data), "" if kept else ", cannot be shown here"))
+        return number, data
 
     def notify(self, template, *args):
         """A notice for the local player: an English template with its values,
@@ -1012,10 +1033,21 @@ class HostCtl(object):
             if not peer.gap_reported:
                 peer.gap_reported = True
                 self.rt.notify("%s missed data and is out of sync. Best: save and load anew together.", peer.name)
+        elif kind == "photo":
+            photo = self.rt.take_photo(message, peer.name) if peer.ready else None
+            if photo is not None:
+                self._send_photos([photo], but=peer)
         elif kind == "ping":
             self.rt.send_control(peer_id, "pong", id=message.get("id"))
         elif kind == "pong":
             self.rt.on_pong(peer_id, message)
+
+    def _send_photos(self, pictures, but=None):
+        """Always ahead of the photos that show them."""
+        for peer in self.peers.values():
+            if peer.ready and peer is not but:
+                for number, data in pictures:
+                    self.rt.send_photo(peer.id, number, data)
 
     def _on_ready(self, peer, message):
         if "save" in message:
@@ -1056,6 +1088,9 @@ class HostCtl(object):
         peer.epoch = epoch
         peer.gap_reported = False
         peer.hold_told = False
+        for number, data in self.rt.photos.shared.items():
+            # Not in its save yet, and a travel throws away what its own world does not show.
+            self.rt.send_photo(peer.id, number, data)
         if rejoined and peer.identity.sim_id is not None:
             peer.identity.choice_menu = None     # keeps its sim, loses the open menu
             peer.identity.interaction_parameters = {}
@@ -1482,11 +1517,16 @@ class HostCtl(object):
 
     def on_own_command(self, spec, args):
         """The host player did something (players' commands pass here as well).
-        Returns True to keep the game from executing it."""
-        if self.remote_peer is not None or not self.peers:
+        Returns True to keep the game from executing it, or other arguments for it."""
+        if self.remote_peer is not None:
             return None
         name = self.rt.hooks.known_command_name(spec)
-        if name is None:
+        if name == photos.COMMAND:               # also before the first player is there: it gets them later
+            args, pictures = self.rt.photos.share(args)
+            self._send_photos(pictures)
+            log_command(self.rt, "Host: own command", name, args)
+            return args
+        if name is None or not self.peers:
             return None
         if rules.is_modal_pause(name, args) and any(p.ready for p in self.peers.values()):
             # A window of the host player (Esc menu, "change outfit" ...) does
@@ -2319,6 +2359,10 @@ class ClientCtl(object):
             moved = self._moved(args)
             if moved is not None:
                 name, args = wire.DROP_COMMAND, (moved,)
+        elif name == photos.COMMAND:
+            args, pictures = self.rt.photos.share(args)
+            for number, data in pictures:        # ahead of the command that makes the photo
+                self.rt.send_photo(proto.HOST_PEER, number, data)
         self._send_command(name, args)
         return True
 
@@ -2634,6 +2678,8 @@ class ClientCtl(object):
         elif kind in ("lend", "stock"):
             if self.active:
                 self.lend_inbox.append(message)
+        elif kind == "photo":
+            self.rt.take_photo(message, "the host")
         elif kind == "travel":
             if self.active:
                 self._travel(message)
