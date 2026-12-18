@@ -112,6 +112,22 @@ bash tools/gametest/channel_test.sh
   too many and 128 of money (with what the world made meanwhile as `only_host`), then “no answer”; and no
   difference in 150 s of idling (`IDLE=<seconds>`). `compare-cap.bin` keeps what Anna got, for looking up a difference.
   This runs the host's half only.
+- `python -B tools/gametest/testchannel.py "<Mods>/Sims4Friends/sims4friends.json" watch [seconds] [file]` at the
+  host of a round: compares every 20 s and prints one line with the time when the sides drift apart (“DIFFERENT: …”,
+  later “gone again: …”), also into the file, and one when the clock stops or goes on or the game's open questions
+  change. What differs at the first comparison is the starting point; a
+  difference counts when two comparisons in a row show it. Who loads or has the switch off is named once, not as a
+  difference. Only one tool fits at a launcher: asking something else beside it cuts the watch off, it signs in again.
+- `python -B tools/gametest/lookback.py <recording> [--log <mod log>] [--from HH:MM:SS] [--to HH:MM:SS] [--moves]
+  [id ...]`: what the host's stream said and when. A host with the switch on records by itself from the first ready
+  player on (`sims4friends_record-*.bin` in the mod folder, readable while the game runs), a player what is played
+  into its client. With the ids from a line of
+  the watch it lists everything the players were sent about those objects; `--log` adds the host's lines about
+  commands, to see from whom a change came.
+- `bash tools/gametest/clock_test.sh`: the host alone pauses with the P key and goes on; the test channel has to say
+  each time whether the clock runs.
+- `bash tools/gametest/watch_test.sh`: watch and looking back in the game, with the players of `fakehost.py`.
+  Expected: “watching and looking back: all there”.
 - `bash tools/gametest/compare_player_test.sh`: the player's half. The game as player with the switch on;
   `compare_player.py` replays the host from `buy.bin`, asks the player's mod what its client has before the first
   batch, keeps a table of its own of what it sends and asks like a host every 15 s and at the end. Expected in

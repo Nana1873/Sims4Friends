@@ -76,6 +76,7 @@ GERMAN = {
 
     # why a recording ended (lang.wire)
     "role change": "Rollenwechsel",
+    "test channel off": "Testkanal aus",
     "left the world": "Welt verlassen",
     "size of %d MB reached": "Größe von %d MB erreicht",
     "unknown error": "unbekannter Fehler",

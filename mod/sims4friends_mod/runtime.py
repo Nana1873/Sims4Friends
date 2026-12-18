@@ -389,6 +389,8 @@ class Runtime(object):
             log.info("Role: %s -> %s" % (old_role, new_role))
         if session is not None and new_role == proto.ROLE_IDLE:
             self.photos.shared.clear()      # the round is over, not just the launcher gone for a moment
+        if session is not None and new_role != proto.ROLE_CLIENT:
+            self.client.forget_shown(lang.wire("role change"))
         self.session = session
         self.role = new_role
         self._apply_role_handlers()
@@ -424,6 +426,7 @@ class Runtime(object):
         self.world_ready = False
         self.world_left_at = time.time()
         log.info("World left (zone %s)" % (self.zone_id,))
+        self.client.forget_shown(lang.wire("left the world"))    # in every role: the client is built anew
         ctl = self.controller()
         if ctl is not None:
             ctl.on_world_lost()
@@ -1105,6 +1108,10 @@ class HostCtl(object):
         peer.ready = True
         peer.seq = 0
         peer.epoch = epoch
+        if self.rt.session.test_channel and not self.rt.record_wanted:
+            # Looking back (testchannel.py): what the players get from here on is kept, world after world.
+            self.rt.record_wanted = True
+            log.info(self.rt.start_recording().english())
         peer.gap_reported = False
         peer.hold_told = False
         for number, data in self.rt.photos.shared.items():
@@ -2070,6 +2077,7 @@ class ClientCtl(object):
         self.borrowed = set()          # objects lent to the own world while they are dragged
         self.lent = set()              # copies of objects only the host's world made (for the buy mode)
         self.shown = None              # testchannel.Shown while the developer switch is on: what the client was given
+        self.played = []               # what went into the client since the last tick, for the recording beside it
         self.look = None               # number of the host's comparison this player still has to answer
         self.lend_inbox = []           # "lend" and "stock" messages waiting for the own world
         self.stocking = False          # the household inventory is being made like the host's
@@ -2224,8 +2232,11 @@ class ClientCtl(object):
 
     def _play(self, msg_id, data):
         """One message of the host into the own client -> whether it took it."""
-        if self.shown is not None and msg_id == self.rt.hooks.ids().view_update:
-            self.shown.note(data)
+        if self.shown is not None:
+            if msg_id == self.rt.hooks.ids().view_update:
+                self.shown.note(data)
+            if self.rt.recorder is not None:
+                self.played.append((msg_id, bytes(data)))
         try:
             if self.rt.hooks.inject(msg_id, data):
                 self.rt.stats["injected"] += 1
@@ -2271,15 +2282,35 @@ class ClientCtl(object):
         save = self.rt.hooks.save_info()
         self.rt.send_control(proto.HOST_PEER, "hello", save=save, req=False, version=self.rt.version)
         view = self.rt.hooks.world_snapshot()
-        if self.shown is None and self.rt.session.test_channel:
+        if not self.rt.session.test_channel:
+            self.forget_shown(lang.wire("test channel off"))
+        elif self.shown is None:
             # From here on the client shows what the host sends: only now the own world is what the client shows.
-            # (Announcing again in a running round, for a host that loaded anew, keeps the table.)
+            # The table lives as long as this world is loaded: the client keeps what it was given also while this
+            # game goes on locally for a while (connection or launcher gone, a host that loaded anew). Beside it
+            # a recording of what is played in, as the host keeps one of what it sends (tools/gametest/lookback.py).
             try:
                 self.shown = testchannel.Shown(self.rt.hooks, view)
+                self.rt.recorder = record.start(self.rt.base_dir, {"mod_version": self.rt.version, "save": save,
+                                                                   "role": "player"}, self.rt.clock)
+                log.info("Recording started: %s" % self.rt.recorder.path)
             except Exception:
-                log.exception("Player: test channel: no table of what the client shows")
+                log.exception("Player: test channel: table or recording of what the client shows is missing")
         self.rt.send_control(proto.HOST_PEER, "ready", save=save, epoch=self.epoch(), ran=bool(self.rt.world_ran),
                              view=view)
+
+    def forget_shown(self, why):
+        """The table of what the client was given ends, and the recording beside it."""
+        if self.shown is not None:
+            self.shown = None
+            self._keep_played()
+            if self.rt.recorder is not None:
+                log.info(self.rt.stop_recording(why).english())
+
+    def _keep_played(self):
+        played, self.played = self.played, []
+        if played and self.rt.recorder is not None and not self.rt.recorder.write_batch(played):
+            log.info(self.rt.stop_recording(self.rt.recorder.error or lang.wire("unknown error")).english())
 
     def epoch(self):
         return "%s-%d" % (self._nonce, self.activations)
@@ -2292,7 +2323,6 @@ class ClientCtl(object):
         self._send_held("sent after all, it goes on locally", HOST_PANEL_OPS if self.loading is None else None)
         self._set_loading(None)
         self._forget_stream()
-        self.shown = None
         self._borrow(())
         if self.pause is not None:
             self.rt.hooks.pause_remove(self.pause)
@@ -2796,6 +2826,7 @@ class ClientCtl(object):
                            "Best: the host saves, everybody loads anew.")
 
     def tick(self):
+        self._keep_played()
         if self.lend_inbox and self.active and self.rt.world_ready:
             inbox, self.lend_inbox = self.lend_inbox, []
             for message in inbox:

@@ -333,6 +333,11 @@ and pictures.
   switch (`Session.test_channel`). A tool never talks to another PC.
 - The mod answers in `testchannel.py` (the requests are listed at its top). Reading always works: the state (money,
   time, Sims) and the objects with their places.
+- **Watching** is the tool asking `get compare` again and again (`testchannel.py … watch`); the mod knows nothing of
+  it. **Looking back** is the recording of `sims4friends.record`: a host with the switch on starts it by itself when
+  the first player is ready, a player records what is played into its client, and `tools/gametest/lookback.py`
+  reads both with the reader of the player's table (`testchannel.changes`). State and comparison at a host also say
+  whether the clock runs and which questions of the game are open.
 - **Comparing** (`get compare`, at the host): the host asks every ready player through the control messages `look` and
   `seen`, as far as that player has the switch on, and names what differs from its own world: objects only one side
   has, other places, other money, and faults in that player's stream. Objects are all a client has: what stands in
@@ -340,8 +345,8 @@ and pictures.
   free and does not walk by itself (`gamehooks.walkers`).
 - A player's own world stands still during a round, and its money and places are from before; what the player sees is
   what the host sent. So with the switch on, a player's mod keeps a table of what its client was given
-  (`testchannel.Shown`): it starts with the own world when `ready` goes out and follows the host's stream from then on
-  (objects made and removed, places, money). The player answers once everything that came before the question is played
+  (`testchannel.Shown`): it starts with the own world when `ready` first goes out in a loaded world and follows the host's
+  stream from then on (objects made and removed, places, money), until that world is left or the round is over. The player answers once everything that came before the question is played
   in. The table says what the client was given, not what it drew: a black photo or a wrong colour is not found this
   way, and Sims count only as there or not.
 - **Triggering** (`do`) only at a host while nobody else is in the session, so never with real players. So far what a

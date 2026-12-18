@@ -4,6 +4,7 @@ import json
 import os
 import struct
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -12,7 +13,7 @@ for _path in (_HERE, os.path.dirname(_HERE)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from sims4friends_mod import pbwire, proto, testchannel, wire   # noqa: E402
+from sims4friends_mod import pbwire, proto, record, runtime, testchannel, wire   # noqa: E402
 import test_roles                    # noqa: E402
 
 PLACE = [2.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0]
@@ -125,9 +126,22 @@ class CompareTest(ChannelCase):
         self.link.control(2, "seen", id=number, objects=[[501, None], [777, [2.0, 0.0, 9.0]], [888, None]],
                           money=1000, stream={"gaps": 1, "not_taken": 0, "unread": 0})
         answer, = self.answers()
-        self.assertEqual(answer, {"id": 5, "same": False, "players": {"Ben": {}, "Cem": {
+        self.assertEqual(answer, {"id": 5, "same": False, "clock": True, "windows": [], "players": {"Ben": {}, "Cem": {
             "only_host": [[502, None], [503, None], [601, None]], "only_player": [888],
             "place": [[777, [2.0, 0.0, 3.0], [2.0, 0.0, 9.0]]], "money": [840, 1000], "stream": {"gaps": 1}}}})
+
+    def test_the_host_records_by_itself_once_a_player_is_ready(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.rt.base_dir = folder
+            self.become_host()
+            recorder = self.rt.recorder
+            self.assertTrue(os.path.basename(recorder.path).startswith(record.FILE_PREFIX))
+            self.fake.game_send(self.rt.hooks.ids().view_update, created(777, 443087, 2.0, 0.0, 3.0))
+            self.rt.stop_recording("test")
+            made = [(obj_id, value) for _millis, _seq, records in record.read(recorder.path).batches
+                    for _msg_id, data in records for kind, obj_id, value in testchannel.changes(data)
+                    if kind == pbwire.OBJECT_CREATE]
+        self.assertEqual(made, [(777, (443087, [2.0, 0.0, 3.0]))])
 
     def test_who_has_the_switch_off_or_does_not_answer_is_named(self):
         self.become_host()
@@ -147,7 +161,7 @@ class CompareTest(ChannelCase):
         self.link.session("host", 0, [(0, "Hanna")], test_channel=True)
         self.fake.tick()
         self.fake.finish_loading()
-        self.assertEqual(self.ask(id=1, get="compare"), {"id": 1, "players": {}, "same": True})
+        self.assertEqual(self.ask(id=1, get="compare"), {"id": 1, "players": {}, "same": True, "clock": True, "windows": []})
         self.link.session("client", 2, [(0, "Hanna"), (2, "Cem")], test_channel=True)
         self.fake.tick()
         self.assertIn("only the host compares", self.ask(get="compare")["error"])
@@ -203,6 +217,27 @@ class ShownTest(ChannelCase):
         self.assertEqual((state["role"], state["money"], state["shown"]), ("client", 840, [501, 503, 601, 777]))
         self.assertEqual(self.ask(get="objects", ids=[777, 503])["objects"], [[777, None, [6.0, 0.0, 3.0]]])
 
+    def test_the_table_and_a_recording_beside_it_last_as_long_as_the_world(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.rt.base_dir = folder
+            self.become_client()
+            path = self.rt.recorder.path
+            self.stream(created(777, 443087, 2.0, 0.0, 3.0))
+            self.link.inbound.put(("down", "launcher gone"))            # the launcher is gone for a moment
+            self.fake.tick()
+            self.assertEqual(self.rt.role, proto.ROLE_IDLE)
+            self.seq = -1
+            self.become_client()                                        # and back: the client still shows the armchair
+            self.assertIn([777, [2.0, 0.0, 3.0]], self.seen()["objects"])
+            self.assertEqual(self.rt.recorder.path, path)
+            self.stream(moved(777, 5.0, 0.0, 3.0))
+            self.rt._world_lost()                                       # a new world: a new table, the file is closed
+            self.assertEqual((self.rt.client.shown, self.rt.recorder), (None, None))
+            kept = [change for _millis, _seq, records in record.read(path).batches for _msg_id, data in records
+                    for change in testchannel.changes(data)]
+        self.assertEqual(kept, [(pbwire.OBJECT_CREATE, 777, (443087, [2.0, 0.0, 3.0])),
+                                (pbwire.SET_LOCATION, 777, [5.0, 0.0, 3.0])])
+
     def test_the_answer_waits_until_all_that_came_before_is_played_in(self):
         self.become_client()
         self.rt.client.loading = "waiting"              # as behind a loading screen: the stream is not played in yet
@@ -233,6 +268,11 @@ class TestChannelTest(ChannelCase):
         self.load([(0, "Hanna")])
         state = self.ask(id=1, get="state")
         self.assertEqual([state[key] for key in ("id", "role", "world", "zone", "money")], [1, "host", True, 77, 1000])
+
+        self.rt.host.open_windows[13] = runtime.OpenWindow({0}, "question", 1, b"")   # what can hold a round up
+        state = self.ask(get="state")
+        self.assertEqual((state["clock"], state["windows"]), (True, [["13", "question", ["Hanna"]]]))
+        del self.rt.host.open_windows[13]
 
         bought = self.ask(id=2, do="buy", steps=ARMCHAIR)
         self.assertEqual((bought["id"], bought.get("error")), (2, None))

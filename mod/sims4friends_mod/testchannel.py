@@ -6,7 +6,9 @@ talks to another PC. JSON both ways; the answer has the request's "id", and
 translated.
 
     {"get": "state"}                -> role, world (loaded?), zone, money, time, sims, object ids ...; "shown": the
-                                       ids of all objects the client has (world, inventories, props)
+                                       ids of all objects the client has (world, inventories, props); at a host
+                                       "clock" (does it run?) and "windows": the game's questions still open,
+                                       [number, kind, the players asked]
     {"get": "objects", "ids": [..]} -> "objects": [id, definition, [x, y, z]] of what stands free in the world;
                                        without "ids" all of it
     {"get": "compare"}              -> host only: "players": name -> where what that player's client was given
@@ -14,17 +16,23 @@ translated.
                                        Per player: "only_host" [id, definition], "only_player" [id],
                                        "place" [id, host's, player's], "money" [host's, player's],
                                        "stream" (gaps, messages the client did not take, unread ones),
-                                       or "off" (that player's switch is off) or "error".
+                                       or "off" (that player's switch is off) or "error". Also "clock" and
+                                       "windows" as in the state.
     {"do": "buy", "steps": [..]}    -> what a buy mode does (buying, moving, selling), steps as in
                                        wire.encode_buy; "done": what happened
 
 Reading always works, also in a round of real players. "do" changes the world,
 so only at a host and only while nobody else is in the session.
 
+Looking back: a host with the switch on records its stream by itself as soon as a player is ready
+(sims4friends.record), so that after a fault nobody has to have started a recording first; a player records what
+is played into its client. tools/gametest/lookback.py reads both.
+
 A player's own world stands still during a round: what its client shows is
 what the host sent. So at a player the mod keeps a table of that (Shown), and
 state, objects and the comparison come from it. It says what the client was
-given, not what it drew.
+given, not what it drew. The table lives as long as the world is loaded; what
+the own game shows its client while it goes on locally in between is not in it.
 """
 import struct
 
@@ -64,6 +72,34 @@ def _place(location):
     return place
 
 
+def changes(data):
+    """What one ViewUpdate says about objects and money, in its order: (kind, object id, value). The value is the
+    place of a SET_LOCATION, (definition, place) of an OBJECT_CREATE, the new balance of a SET_MONEY (no object).
+    VERIFIED on recordings of the game (17.12.): OBJECT_CREATE data field 2 holds the object's first operations (its
+    SET_LOCATION among them), field 3 the definition; SET_MONEY data field 1 is the new balance (9998 after -160,
+    10126 after +128)."""
+    for op, entry in pbwire.view_update_operations(data):
+        kind = pbwire.operation_type(op)
+        if kind == pbwire.SET_MONEY:
+            yield kind, None, _first(_first(op, 2), 1)
+            continue
+        if kind not in (pbwire.OBJECT_CREATE, pbwire.OBJECT_DELETE, pbwire.SET_LOCATION):
+            continue
+        manager, obj_id = pbwire.entry_target(entry)
+        if manager != pbwire.MGR_OBJECT or obj_id is None:
+            continue
+        if kind == pbwire.OBJECT_DELETE:
+            yield kind, obj_id, None
+        elif kind == pbwire.SET_LOCATION:
+            yield kind, obj_id, _place(_first(op, 2))
+        else:
+            place = None
+            for _number, _wire_type, first, _start, _end in pbwire.fields(_first(_first(op, 2), 2) or b""):
+                if pbwire.operation_type(first) == pbwire.SET_LOCATION:
+                    place = _place(_first(first, 2))
+            yield kind, obj_id, (_first(_first(op, 2), 3), place)
+
+
 class Shown(object):
     """Player role: what this game's client was given to show, object id -> place ([x, y, z], None on or in
     something), and the money. Starts with the own world when "ready" goes to the host (view: gamehooks.world_snapshot
@@ -78,30 +114,17 @@ class Shown(object):
         self.unread = 0             # messages of the host this table could not follow
 
     def note(self, data):
-        """One ViewUpdate that goes to the client. VERIFIED on recordings of the game (17.12.): OBJECT_CREATE data
-        field 2 holds the object's first operations (its SET_LOCATION among them); SET_MONEY data field 1 is the new
-        balance (9998 after -160, 10126 after +128)."""
+        """One ViewUpdate that goes to the client."""
         try:
-            for op, entry in pbwire.view_update_operations(data):
-                kind = pbwire.operation_type(op)
+            for kind, obj_id, value in changes(data):
                 if kind == pbwire.SET_MONEY:
-                    self.money = _first(_first(op, 2), 1)
-                    continue
-                if kind not in (pbwire.OBJECT_CREATE, pbwire.OBJECT_DELETE, pbwire.SET_LOCATION):
-                    continue
-                manager, obj_id = pbwire.entry_target(entry)
-                if manager != pbwire.MGR_OBJECT or obj_id is None:
-                    continue
-                if kind == pbwire.OBJECT_DELETE:
+                    self.money = value
+                elif kind == pbwire.OBJECT_DELETE:
                     self.gone((obj_id,))
-                elif kind == pbwire.SET_LOCATION:
-                    if obj_id in self.places:
-                        self.places[obj_id] = _place(_first(op, 2))
-                else:
-                    self.places[obj_id] = None
-                    for _number, _wire_type, first, _start, _end in pbwire.fields(_first(_first(op, 2), 2) or b""):
-                        if pbwire.operation_type(first) == pbwire.SET_LOCATION:
-                            self.places[obj_id] = _place(_first(first, 2))
+                elif kind == pbwire.OBJECT_CREATE:
+                    self.places[obj_id] = value[1]
+                elif obj_id in self.places:
+                    self.places[obj_id] = value
         except Exception:           # never in the way of the message itself (ClientCtl._play)
             self.unread += 1
 
@@ -157,6 +180,14 @@ def _objects(rt, ids=None):
     return [[thing[0], thing[1], thing[3][1][:3]] for thing in rt.hooks.lend_things(ids)]
 
 
+def _holding(rt):
+    """Host role: what can hold a round up: whether the clock runs, and the game's questions still open."""
+    names = rt.host.names
+    return {"clock": bool(rt.hooks.clock_running()),
+            "windows": [[str(number), window.kind, sorted(names.get(player, str(player)) for player in window.players)]
+                        for number, window in sorted(rt.host.open_windows.items(), key=lambda item: str(item[0]))]}
+
+
 def _compare(rt, request_id):
     """Host role: asks every ready player what its client was given. The answer to the tool follows when all
     have answered (on_seen) or COMPARE_WAIT is over (tick). -> the answer if there is nobody to ask."""
@@ -170,7 +201,7 @@ def _compare(rt, request_id):
     waiting = dict((peer.id, peer.name if names.count(peer.name) == 1 else "%s (%d)" % (peer.name, peer.id))
                    for peer in ready)
     if not waiting:
-        return {"players": {}, "same": True}
+        return dict(_holding(rt), players={}, same=True)
     rt.host.flush()         # what the players are asked about has to be on its way before the question
     rt.stats["compares"] += 1
     walkers = rt.hooks.walkers()
@@ -212,7 +243,8 @@ def _finish(rt):
     differs = sorted(name for name, found in players.items() if found)
     log.info("Test channel: comparison with %s: %s" % (
         ", ".join(sorted(players)), "differs at " + ", ".join(differs) if differs else "same"))
-    rt.link.send(proto.json_frame(proto.KIND_TEST, {"id": compare["id"], "players": players, "same": not differs}))
+    rt.link.send(proto.json_frame(proto.KIND_TEST, dict(_holding(rt), id=compare["id"], players=players,
+                                                        same=not differs)))
 
 
 def on_request(rt, payload):
@@ -251,6 +283,8 @@ def _get(rt, request, request_id):
             out.update(money=shown.money, shown=sorted(shown.places))
         elif rt.world_ready:
             out["shown"] = sorted(rt.hooks.objects_shown())
+        if rt.role == proto.ROLE_HOST and rt.world_ready:
+            out.update(_holding(rt))
         return out
     if what == "objects":
         _in_world(rt)

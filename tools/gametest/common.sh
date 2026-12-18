@@ -39,6 +39,12 @@ host_home() {
 }
 shot() { powershell -ExecutionPolicy Bypass -File "$HERE/shot.ps1" "$1" "$WORK" > /dev/null 2>&1; }
 # At the start of a test: a running game may be somebody's; do not touch it.
+# A host or player with the test channel records by itself into the mod folder: records_note before the game starts,
+# records_away after it has quit moves the new files to $WORK.
+records_note() { ls "$M" | grep "^sims4friends_record-" > "$WORK/records-before.txt"; }
+records_away() {
+    for f in $(ls "$M" | grep "^sims4friends_record-" | grep -vxFf "$WORK/records-before.txt"); do mv "$M/$f" "$WORK/"; done
+}
 no_game() {
     if tasklist | grep -qi ts4_x64; then echo "The Sims 4 is already running: quit it first, then start the test"; exit 1; fi
 }

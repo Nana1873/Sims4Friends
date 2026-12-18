@@ -99,8 +99,20 @@ In this order. After a test also change the table above, and the short list for 
    150 s of idling since both sides count what is in inventories and the props Sims hold too
    (`gamehooks.objects_shown`). The third run idled without a false alarm. The player's half ran in the game
    (`compare_player_test.sh`): the table started from the real world (294 objects) and followed 2141 replayed batches,
-   six comparisons same, answers after about 100 ms. Two real launchers are untested. Scrap it if it does not prove useful. Next, in the issue's
-   order:
+   six comparisons same, answers after about 100 ms. Watching and looking back ran in the game with simulated players (`watch_test.sh`): the
+   watch named the place Ben missed and what the world made meanwhile, and took it back when he came anew; the
+   recording the host started by itself said when each of those objects was made. Two real launchers are untested.
+   Scrap it if it does not prove useful. Open:
+   - What a comparison costs the host is only bounded: asking state and objects takes 50 to 70 ms there and back on
+     the test lot (293 objects), and no slow tick was logged with a comparison every 8 s.
+   - Looking back keeps the whole round, not the last minutes: a host with the switch on records from the first
+     ready player on, a file per loaded world in the mod folder that nobody removes (about 6 kB/s in the test save;
+     it stops with a notice at 512 MB). From whom a change came is in the host's log only (“command of …”),
+     `lookback.py --log` puts the two side by side by time. A player keeps what was played into its client the
+     same way, in its own mod folder: to hold it against the host's, that player has to send the file.
+   - A player's table lasts as long as its world is loaded: it is kept while the launcher or the connection is
+     gone, but what the own game shows its client meanwhile is not in it. Tested in the unit tests only, not in the
+     game.
    - **Unsettled, maybe a gap in the sync:** in the second run one object (never seen in a recording) crossed the
      lot at the host while the players' place for it trailed far behind and changed only now and then. The host now
      leaves out the places of objects with a routing component (`gamehooks.walkers`, an attribute read from the
@@ -110,17 +122,10 @@ In this order. After a test also change the table above, and the short list for 
      at `ready` differed (1028/1029, 901/908). Compare once right after joining and read later answers against that.
    - The comparison does not see: colours (the definition comes with an object's creation only, GAME_API 8.3), where
      Sims stand, things on furniture (their place), whose inventory something is in, photos.
-   - A player's table starts when `ready` goes out. If its launcher is started anew in the middle of a round, or the
-     player drops out and comes back on the same lot, it starts from the own world, which is old by then.
    - The question may overtake the last of the stream on its way to a player: ask twice before believing a
      difference. Following the stream costs a player 5 to 10 µs per message (2 ms for the largest), measured on
      recordings with Python 3.7, not in the game.
-   - Look back: the last minutes of changes (when, from whom) without a recording started before. Reuse the players'
-     logs at the host and `sims4friends.record`.
-   - Watch: compare regularly and report when the sides drift apart. The launcher already passes on `Test` frames the
-     mod sends unasked.
-   - More to trigger in local tests (recolouring), and simulated players: `fakehost.py` and `replay_host.py` play the
-     launcher, so a tool cannot sign in beside them and the comparison cannot be tried on one PC.
+   - More to trigger in local tests (recolouring).
    - An MCP server is only the wrapping of `testchannel.py`. Object ids need 64 bits: pass them as text where JSON
      numbers are doubles.
    - `get objects` lists only what stands free in the world (`lend_things`): nothing on furniture or in an inventory.
