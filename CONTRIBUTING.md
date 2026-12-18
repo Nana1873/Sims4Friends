@@ -44,7 +44,8 @@ cargo test --workspace
 cd mod && python -I -B -m unittest discover -s tests
 ```
 
-Run the second one with Python 3.7, as in the game. Tests never write to the real Documents or Mods folder or the game's
+Run the second one with Python 3.7, as in the game. GitHub runs both on every pull request and every push to `main`
+(`.github/workflows/ci.yml`). Tests never write to the real Documents or Mods folder or the game's
 installation and start neither the game nor Steam; they use temporary folders. A change to the mod's behaviour gets a
 test against `mod/tests/fakegame.py`.
 

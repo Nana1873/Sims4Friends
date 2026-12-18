@@ -1,0 +1,35 @@
+# The two test runs from CONTRIBUTING.md, on Windows as the launcher and the game run there.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Launcher tests
+        run: cargo test --workspace --locked
+
+      # Python 3.7 as in the game.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.7"
+
+      - name: Mod tests
+        working-directory: mod
+        run: python -I -B -m unittest discover -s tests
