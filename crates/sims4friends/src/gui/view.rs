@@ -63,8 +63,18 @@ fn page_frame() -> Frame {
 
 fn rail(ctx: &Context, add: impl FnOnce(&mut Ui)) {
     SidePanel::left("rail").exact_width(RAIL_WIDTH).resizable(false).frame(rail_frame()).show(ctx, |ui| {
-        theme::logo(ui);
-        ui.add_space(12.0);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().interact_size.y = 18.0;
+            theme::logo(ui);
+            // Under the name, not under the picture.
+            ui.horizontal(|ui| {
+                ui.add_space(46.0);
+                ui.label(theme::muted(env!("CARGO_PKG_VERSION")).size(SMALL));
+            });
+        });
+        ui.separator();
+        ui.add_space(4.0);
         add(ui);
     });
 }

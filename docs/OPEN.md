@@ -147,6 +147,8 @@ Others:
   has. Only the log of the lobby is wrong then; nothing to do.
 - “playing” only means that some world is loaded (or the game travels to the host's new lot, then it is waited for); a wrong
   save is not noticed in the lobby.
+- The save of a lobby is fixed (`SaveOffer`). If the host saves under another name during the round, that save is not handed
+  out, and loading anew goes on from the old one. Not tried in the game, read from the code.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it
