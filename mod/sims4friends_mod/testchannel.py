@@ -74,14 +74,15 @@ def _place(location):
 
 def changes(data):
     """What one ViewUpdate says about objects and money, in its order: (kind, object id, value). The value is the
-    place of a SET_LOCATION, (definition, place) of an OBJECT_CREATE, the new balance of a SET_MONEY (no object).
+    place of a SET_LOCATION, (definition, place) of an OBJECT_CREATE, the new balance of a SET_MONEY (its id is the
+    household's: the game also sends the money of other households, seen on Dec 18 after the host's travel map).
     VERIFIED on recordings of the game (17.12.): OBJECT_CREATE data field 2 holds the object's first operations (its
     SET_LOCATION among them), field 3 the definition; SET_MONEY data field 1 is the new balance (9998 after -160,
     10126 after +128)."""
     for op, entry in pbwire.view_update_operations(data):
         kind = pbwire.operation_type(op)
         if kind == pbwire.SET_MONEY:
-            yield kind, None, _first(_first(op, 2), 1)
+            yield kind, pbwire.entry_target(entry)[1], _first(_first(op, 2), 1)
             continue
         if kind not in (pbwire.OBJECT_CREATE, pbwire.OBJECT_DELETE, pbwire.SET_LOCATION):
             continue
@@ -111,6 +112,7 @@ class Shown(object):
         for thing in hooks.lend_things(sorted(self.places)):
             self.places[thing[0]] = thing[3][1][:3]
         self.money = view.get("money")
+        self.household = view.get("household")      # whose money that is
         self.unread = 0             # messages of the host this table could not follow
 
     def note(self, data):
@@ -118,7 +120,8 @@ class Shown(object):
         try:
             for kind, obj_id, value in changes(data):
                 if kind == pbwire.SET_MONEY:
-                    self.money = value
+                    if obj_id == self.household:
+                        self.money = value
                 elif kind == pbwire.OBJECT_DELETE:
                     self.gone((obj_id,))
                 elif kind == pbwire.OBJECT_CREATE:

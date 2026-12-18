@@ -26,7 +26,7 @@ def lines(recording, ids, moves):
             for kind, obj_id, value in testchannel.changes(data):
                 if kind == pbwire.SET_MONEY:
                     if not ids:
-                        yield when, "money %s" % value
+                        yield when, "money %s (household %s)" % (value, obj_id)
                 elif obj_id in ids if ids else (moves or kind != pbwire.SET_LOCATION):
                     yield when, "object %d %s%s" % (obj_id, READ[kind], {
                         pbwire.OBJECT_CREATE: lambda: " (definition %s) at %s" % value,

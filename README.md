@@ -44,14 +44,14 @@ copy of The Sims 4.
 <li>Play together with different packs (only those you all have are on)</li>
 <li>Save: the host saves for everybody</li>
 <li>Go on after somebody had to quit, with the newest save</li>
+<li>Change the colour of furniture</li>
+<li>Furnish at the same time</li>
+<li>Talk to the same Sim without cutting each other off</li>
 </ul>
 </td>
 <td valign="top">
 <ul>
 <li>Questions and windows only for the player whose Sim they are about</li>
-<li>Change the colour of furniture</li>
-<li>Furnish at the same time</li>
-<li>Talk to the same Sim without cutting each other off</li>
 </ul>
 </td>
 <td valign="top">

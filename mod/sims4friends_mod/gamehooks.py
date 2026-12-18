@@ -2088,6 +2088,7 @@ def world_snapshot():
         return out
     try:
         out["money"] = int(services.active_household().funds.money)
+        out["household"] = int(services.active_household().id)
     except Exception:
         pass
     try:

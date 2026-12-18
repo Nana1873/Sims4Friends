@@ -44,8 +44,8 @@ def deleted(obj_id, manager=pbwire.MGR_OBJECT):
     return pbwire.build_view_update(manager, obj_id, pbwire.OBJECT_DELETE, b"\x0d\x00\x00\x00\x00")
 
 
-def money(amount):
-    return pbwire.build_view_update(7, 4242, pbwire.SET_MONEY, pbwire.varint_field(1, amount) + pbwire.varint_field(2, 5))
+def money(amount, household=4242):
+    return pbwire.build_view_update(7, household, pbwire.SET_MONEY, pbwire.varint_field(1, amount) + pbwire.varint_field(2, 5))
 
 
 class ChannelCase(test_roles.GameCase):
@@ -195,7 +195,8 @@ class ShownTest(ChannelCase):
     def test_the_table_starts_with_the_own_world_and_follows_the_hosts_stream(self):
         self.become_client()
         self.assertEqual(self.seen()["objects"], [[501, None], [502, None], [503, None], [601, None]])
-        self.stream(created(777, 443087, 2.0, 0.0, 3.0), deleted(502), deleted(503, manager=7), money(840))
+        self.stream(created(777, 443087, 2.0, 0.0, 3.0), deleted(502), deleted(503, manager=7), money(840),
+                    money(20609, household=5555))       # another household's money, as after the host's travel map
         seen = self.seen()
         self.assertEqual(seen["objects"], [[501, None], [503, None], [601, None], [777, [2.0, 0.0, 3.0]]])
         self.assertEqual((seen["money"], seen["stream"]), (840, {"gaps": 0, "not_taken": 0, "unread": 0}))
