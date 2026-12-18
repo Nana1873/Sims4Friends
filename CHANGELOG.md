@@ -3,6 +3,22 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.6.3 – 2026-12-18
+
+All players need the same zip. Nothing changes in the game itself; this version is for finding faults.
+
+### New
+- The version stands under the logo in the window.
+- Settings: “Test channel for developers”, off by default. With it on, a test tool on the same PC can read what the
+  game shows and compare host and players, and the round is recorded into the mod folder
+  (`sims4friends_record-*.bin`, about 25 MB per hour; the files can be deleted). Leave it off unless a fault is being
+  hunted.
+
+### Known
+- The changes in the game have only been tested with simulated players so far.
+- While the host builds, the game is still paused for everybody.
+- A pack bought recently stays off in the first round, even if everybody has it.
+
 ## 0.6.2 – 2026-12-17
 
 All players need the same zip.

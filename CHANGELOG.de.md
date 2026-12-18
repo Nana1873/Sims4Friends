@@ -3,6 +3,22 @@
 The German texts for the update hint in the launcher (`tools/signing.py`), from 0.5.2 on. The changelog itself is
 `CHANGELOG.md`.
 
+## 0.6.3 – 2026-12-18
+
+Alle Mitspieler brauchen dieselbe Zip. Im Spiel selbst ändert sich nichts; diese Version hilft bei der Fehlersuche.
+
+### Neu
+- Die Version steht im Fenster unter dem Logo.
+- Einstellungen: „Testkanal für Entwickler“, standardmäßig aus. Ist er an, kann ein Testwerkzeug auf demselben PC
+  lesen, was das Spiel zeigt, und Host und Mitspieler vergleichen, und die Runde wird im Mod-Ordner aufgezeichnet
+  (`sims4friends_record-*.bin`, etwa 25 MB pro Stunde; die Dateien können gelöscht werden). Nur einschalten, wenn
+  ein Fehler gesucht wird.
+
+### Bekannt
+- Die Änderungen im Spiel sind bisher nur mit simulierten Mitspielern getestet.
+- Solange der Host baut, ist das Spiel weiterhin für alle pausiert.
+- Ein frisch gekauftes Pack bleibt in der ersten Runde aus, auch wenn alle es haben.
+
 ## 0.6.2 – 2026-12-17
 
 Alle Mitspieler brauchen dieselbe Zip.
