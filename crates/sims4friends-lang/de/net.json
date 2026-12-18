@@ -67,5 +67,6 @@
   "game version unknown": "Spielversion unbekannt",
   "the installed Sims4Friends mod differs": "die installierte Sims4Friends-Mod unterscheidet sich",
   "unknown difference": "unbekannter Unterschied",
-  "The connection was lost during the round. Please close the game without saving; everybody loads anew, then you get back in with the newest save.": "Die Verbindung ist während der Runde abgebrochen. Bitte das Spiel ohne Speichern beenden; alle laden neu, danach kommst du mit dem neuesten Spielstand wieder rein."
+  "The connection was lost during the round. Please close the game without saving; everybody loads anew, then you get back in with the newest save.": "Die Verbindung ist während der Runde abgebrochen. Bitte das Spiel ohne Speichern beenden; alle laden neu, danach kommst du mit dem neuesten Spielstand wieder rein.",
+  "The host does not hand out Sims4Friends any more. Please update it yourself: its window offers the new version.": "Der Host gibt Sims4Friends nicht mehr weiter. Bitte aktualisiere es selbst: Sein Fenster bietet die neue Version an."
 }

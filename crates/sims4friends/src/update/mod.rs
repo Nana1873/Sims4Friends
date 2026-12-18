@@ -64,6 +64,11 @@ impl Release {
         let text = |code: &str| self.news.get(code).map(|n| n.as_str());
         text(sims4friends_lang::current().code()).or_else(|| text("en")).unwrap_or_default()
     }
+
+    /// Whether the program with this checksum is the one of this release.
+    pub fn is_program(&self, sha256: &str) -> bool {
+        self.exe_sha256.eq_ignore_ascii_case(sha256.trim())
+    }
 }
 
 /// An entry in the list of GitHub.
@@ -131,10 +136,18 @@ impl Place {
             .filter_map(|r| r.tag_name.strip_prefix('v').filter(|v| is_version(v)))
             .filter(|v| cmp_versions(v, own) == Ordering::Greater)
             .max_by(|a, b| cmp_versions(a, b));
-        let Some(version) = newest else { return Ok(None) };
-        let manifest = get(&format!("{}/v{version}/{MANIFEST}", self.files), 500_000)?;
-        let signature = get(&format!("{}/v{version}/{SIGNATURE}", self.files), 1_000)?;
-        self.read(&manifest, &signature, version).map(Some)
+        newest.map(|version| self.exactly(version)).transpose()
+    }
+
+    /// The release with exactly this version: the one a host has, for whoever joins it.
+    /// `version` may come from the network, and it becomes part of an address.
+    pub fn exactly(&self, version: &str) -> Result<Release> {
+        ensure!(is_version(version), "{version:?} is not a version");
+        let get = |name: &str, limit| {
+            let url = format!("{}/v{version}/{name}", self.files);
+            http::get(&url, limit, &mut |_| true).with_context(|| url)
+        };
+        self.read(&get(MANIFEST, 500_000)?, &get(SIGNATURE, 1_000)?, version)
     }
 
     /// Believes `manifest` only if it is signed and belongs to `version`:
@@ -207,18 +220,27 @@ fn put_beside(exe: &Path, beside: &[(String, Vec<u8>)]) {
     }
 }
 
-/// Puts the new program in the place of `exe` and starts it with `args`. If it
-/// does not start or ends at once, the old one is put back; otherwise the files
-/// next to it are replaced too.
-pub fn install(exe: &Path, release: &Release, fetched: &Fetched, args: &[OsString]) -> Result<()> {
+/// Starts the new program and makes sure it stays: how the window goes on after an update.
+pub fn start(exe: &Path, args: &[OsString]) -> std::io::Result<()> {
+    if crate::joining::stays(&mut Command::new(exe).args(args).spawn()?) {
+        return Ok(());
+    }
+    Err(std::io::Error::other(t!("the loaded program ends again at once")))
+}
+
+/// Puts the new program in the place of `exe` and starts it with `args` through
+/// `spawn`. If that fails, the old one is put back; otherwise the files next to
+/// it are replaced too.
+pub fn install(
+    exe: &Path,
+    release: &Release,
+    fetched: &Fetched,
+    args: &[OsString],
+    spawn: &dyn Fn(&Path, &[OsString]) -> std::io::Result<()>,
+) -> Result<()> {
     let new = sims4friends_doctor::util::with_suffix(exe, selfupdate::TMP_SUFFIX);
     std::fs::write(&new, &fetched.program).with_context(|| t!("Could not write {path}", path = new.display()))?;
-    let swapped = selfupdate::swap_and_spawn(exe, &new, &release.exe_sha256, args, &|exe, args| {
-        if crate::joining::stays(&mut Command::new(exe).args(args).spawn()?) {
-            return Ok(());
-        }
-        Err(std::io::Error::other(t!("the loaded program ends again at once")))
-    });
+    let swapped = selfupdate::swap_and_spawn(exe, &new, &release.exe_sha256, args, spawn);
     match swapped {
         Ok(()) => put_beside(exe, &fetched.beside),
         Err(_) => {

@@ -7,9 +7,10 @@ use crate::hosting::{forward, shutdown_bridge};
 use crate::lobby::{self, OwnLine};
 use crate::play::{self, OwnGame};
 use crate::ui::{self, say};
+use crate::update::{self, Place};
 use anyhow::{anyhow, bail, Context, Result};
 use sims4friends_doctor::util::{timestamp, with_suffix};
-use sims4friends_doctor::{modinstall, modlist, saves, selfupdate, System};
+use sims4friends_doctor::{modinstall, modlist, saves, System};
 use sims4friends_lang::{received, t, wire};
 use sims4friends_net::client::{self, ClientConfig, ClientEvent, ConnectError, Pending};
 use sims4friends_net::ipc::{Bridge, ModEvent};
@@ -389,7 +390,7 @@ impl Joiner<'_> {
                 Stop::Retry(t!("The host still reports different versions ({reason}).", reason = &r.message))
             }
             ConnectError::Rejected(r) if r.code == RejectCode::Bootstrap => Stop::Fatal(t!(
-                "This Sims4Friends version is too old or too new for the host ({reason}). Please copy the host's Sims4Friends version by hand.",
+                "This Sims4Friends version is too old or too new for the host ({reason}). Both need the same version of Sims4Friends.",
                 reason = &r.message
             )),
             // E.g. a locked lobby that still sees this player's broken connection.
@@ -451,8 +452,8 @@ impl Joiner<'_> {
             match mismatch {
                 Mismatch::Bootstrap { local, host } => {
                     return Err(Stop::Fatal(t!(
-                        "This Sims4Friends version (base protocol {local}) does not fit the host (base protocol {host}) and cannot \
-                         update itself. Please copy the host's sims4friends.exe by hand.",
+                        "This Sims4Friends version (base protocol {local}) does not fit the host (base protocol {host}). \
+                         Both need the same version of Sims4Friends.",
                         local,
                         host
                     )));
@@ -792,9 +793,10 @@ impl Joiner<'_> {
         }
     }
 
-    /// Fetches the host's launcher, verifies it against the authenticated
-    /// hash, swaps the running executable and starts the new one with the
-    /// same arguments. Returns only on failure.
+    /// The host has another launcher: fetches the release with the host's
+    /// version from GitHub, swaps the running program and starts the new one
+    /// with the same arguments. Only upwards, and only what the project signed
+    /// and the host really runs. Returns only on failure.
     fn self_update(&self, mut pending: Pending, bridge: &mut Option<Bridge>, local: &str, host_version: &str) -> Stop {
         let app = self.app;
         // Loop guard: a launcher that was just replaced and still differs must not
@@ -802,68 +804,78 @@ impl Joiner<'_> {
         // version later may trigger one more update.)
         if self.just_updated && !self.joined_before {
             return Stop::Fatal(t!(
-                "Sims4Friends just updated itself to the host's version, but still differs. \
-                 The automatic update is not repeated. Please copy the host's sims4friends.exe by hand."
+                "Sims4Friends just updated itself to the host's version, but still differs. The automatic update is not repeated."
             ));
         }
-        let want = pending.host.app_sha256.clone();
-        // A program from another machine is about to be run here. The hash is
-        // covered by the room code, but whoever knows (or guessed) the code can
-        // pose as host - so a person at the keyboard gets the final say.
-        if ui::in_window() {
-            let text = t!(
-                "“{name}” ({address}) has version {host_version} of Sims4Friends, you have {local}. To join, the program file \
-                 of the host is loaded and started. Only agree if this really is your host.\n\nChecksum to compare \
-                 (SHA-256):\n{checksum}",
-                name = &pending.host.name,
-                address = self.addr.ip(),
-                host_version,
-                local,
-                checksum = &want
-            );
-            if !ui::confirm_as(&t!("Update Sims4Friends"), &text, &t!("Load and restart"), "") {
-                return Stop::Fatal(t!("Sims4Friends was not updated. To join you need the same version."));
-            }
-        } else if ui::stdin_is_terminal() {
-            say(t!(
-                "The host “{name}” ({address}) uses another Sims4Friends version: {host_version} (here {local}).",
-                name = &pending.host.name,
-                address = self.addr.ip(),
+        // A signature only says that a release is genuine, not that it is current:
+        // nobody is moved to an older one because a host says so.
+        if version::cmp_versions(host_version, local) == std::cmp::Ordering::Less {
+            let _ = pending.send_status(Status {
+                state: StatusState::Info,
+                detail: wire!("has the newer Sims4Friends version {local} (you: {host_version}). Please update yours.", local, host_version),
+            });
+            return Stop::Fatal(t!(
+                "The host has the older Sims4Friends version {host_version} (here {local}). The host has to update first.",
                 host_version,
                 local
             ));
-            say(t!("  SHA-256 of the host's program file: {checksum}", checksum = &want));
-            say(t!("  To join, Sims4Friends has to load this file from the host and run it. Only agree if this really is your host"));
-            say(t!("  (if in doubt compare: at the host “certutil -hashfile sims4friends.exe SHA256” shows the same value – or copy the file by hand)."));
-            if !ui::confirm(&t!("  Load and start the host's program file now?")) {
-                return Stop::Fatal(t!(
-                    "The update was not carried out. To join please use the same Sims4Friends version as the host \
-                     (copy the host's sims4friends.exe by hand)."
-                ));
-            }
-        } else if !self.typed {
-            // Nothing but the address speaks for this host, and nobody is here to ask.
-            return Stop::Fatal(t!("The host has another Sims4Friends version. Please copy their sims4friends.exe by hand."));
         }
-        say(t!(
-            "The host uses another Sims4Friends version ({host_version}, here {local}). Their version is loaded now \
-             and Sims4Friends restarted after that.",
+        let Some(place) = Place::of_project() else {
+            return Stop::Fatal(t!(
+                "The host has version {host_version} of Sims4Friends, you have {local}. To join you need the same version.",
+                host_version,
+                local
+            ));
+        };
+        // Asked before GitHub hears anything. What the host says only picks the
+        // release; the project's signature vouches for it, so without a person
+        // at the keyboard it goes on by itself.
+        let question = t!(
+            "The host has version {host_version} of Sims4Friends, you have {local}. To join, version {host_version} is \
+             loaded from GitHub and started.",
             host_version,
             local
-        ));
-        let _ = pending.send_status(Status { state: StatusState::UpdatingLauncher, detail: String::new() });
-        let tmp = with_suffix(&app.exe, ".sims4friends-tmp");
-        let mut progress = ui::progress_printer(t!("Sims4Friends update"));
-        let meta = match pending.fetch(FileKind::Launcher, "", &tmp, Some(&want), &mut progress) {
-            Ok(meta) => meta,
-            Err(e) => return Stop::Fatal(t!("The host's Sims4Friends version could not be loaded: {error}", error = format!("{e:#}"))),
+        );
+        let agreed = if ui::in_window() {
+            ui::confirm_as(&t!("Update Sims4Friends"), &question, &t!("Load and restart"), "")
+        } else {
+            say(question);
+            !ui::stdin_is_terminal() || ui::confirm(&t!("  Load and start it now?"))
         };
-        log::debug!("fetched launcher {} bytes, sha256 {}", meta.size, meta.sha256);
-        drop(pending);
-        if ui::stopped() {
-            let _ = std::fs::remove_file(&tmp);
-            return Stop::Quit;
+        if !agreed {
+            return Stop::Fatal(t!("Sims4Friends was not updated. To join you need the same version."));
         }
+        let _ = pending.send_status(Status { state: StatusState::UpdatingLauncher, detail: String::new() });
+        // GitHub does not need the host: its place is free meanwhile.
+        let host_program = pending.host.app_sha256.clone();
+        drop(pending);
+        let release = match place.exactly(host_version) {
+            Ok(release) => release,
+            Err(e) => {
+                return Stop::Fatal(t!(
+                    "Version {host_version} of Sims4Friends could not be found on GitHub: {error}",
+                    host_version,
+                    error = format!("{e:#}")
+                ))
+            }
+        };
+        if !release.is_program(&host_program) {
+            return Stop::Fatal(t!(
+                "The host's Sims4Friends {host_version} is not the published one, so it cannot be loaded. \
+                 Both need the same published version.",
+                host_version
+            ));
+        }
+        let mut progress = ui::progress_printer(t!("Sims4Friends update"));
+        let fetched = place.fetch(&release, &mut |done| {
+            progress(done, release.zip_size);
+            !ui::stopped()
+        });
+        let fetched = match fetched {
+            Ok(Some(fetched)) => fetched,
+            Ok(None) => return Stop::Quit,
+            Err(e) => return Stop::Fatal(format!("{e:#}")),
+        };
         // The restarted launcher needs the mod port.
         if let Some(b) = bridge.take() {
             shutdown_bridge(b);
@@ -891,10 +903,10 @@ impl Joiner<'_> {
         }
 
         let child: RefCell<Option<std::process::Child>> = RefCell::new(None);
-        let swapped = selfupdate::swap_and_spawn(&app.exe, &tmp, &want, &args, &|exe, args| {
+        let installed = update::install(&app.exe, &release, &fetched, &args, &|exe, args| {
             if ui::in_window() {
-                // A host without the window has a launcher that does not know
-                // "gui" and ends at once: that one goes on in its console.
+                // A release from before the window does not know "gui" and
+                // ends at once: that one goes on in its console.
                 if stays(&mut std::process::Command::new(exe).args(&window_args).env(ENV_PASS, &self.code).spawn()?)
                     || stays(&mut std::process::Command::new(exe).args(args).env(ENV_PASS, &self.code).spawn()?)
                 {
@@ -906,8 +918,7 @@ impl Joiner<'_> {
             *child.borrow_mut() = Some(c);
             Ok(())
         });
-        if let Err(e) = swapped {
-            let _ = std::fs::remove_file(&tmp);
+        if let Err(e) = installed {
             return Stop::Fatal(format!("{e:#}"));
         }
         say(t!("Sims4Friends was updated and restarts …"));

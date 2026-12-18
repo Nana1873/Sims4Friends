@@ -727,7 +727,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
 
     // 3. Files to hand out.
     let work = app.work_dir()?;
-    let files = Arc::new(HostFiles::new(app.install.clone(), app.exe.clone(), work.clone()));
+    let files = Arc::new(HostFiles::new(app.install.clone(), work.clone()));
     let mut offer = SaveOffer { info: pick_save(app, &args)?, watch: None, work: work.clone(), generation: 0, busy: false };
     let mut save_name = String::new();
     // Pause between two looks at a save that may be being written.
@@ -963,7 +963,7 @@ pub fn run(app: &App, args: HostArgs) -> Result<i32> {
                     }
                     StatusState::UpdatingGame => say(t!("  {peer_name} is updating their game and joins after that.", peer_name = &peer_name)),
                     StatusState::UpdatingLauncher => {
-                        say(t!("  {peer_name} is fetching your Sims4Friends version and reconnects in a moment.", peer_name = &peer_name))
+                        say(t!("  {peer_name} is updating Sims4Friends to your version and reconnects in a moment.", peer_name = &peer_name))
                     }
                     StatusState::Syncing => say(t!("  {peer_name} is loading save/mods.", peer_name = &peer_name)),
                     StatusState::Info => {

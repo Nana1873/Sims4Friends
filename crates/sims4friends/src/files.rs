@@ -60,15 +60,14 @@ struct ModListCache {
 /// The host's [`FileProvider`].
 pub struct HostFiles {
     install: Install,
-    exe: PathBuf,
     work: PathBuf,
     save: Mutex<Option<PathBuf>>,
     modlist: Mutex<Option<ModListCache>>,
 }
 
 impl HostFiles {
-    pub fn new(install: Install, exe: PathBuf, work: PathBuf) -> HostFiles {
-        HostFiles { install, exe, work, save: Mutex::new(None), modlist: Mutex::new(None) }
+    pub fn new(install: Install, work: PathBuf) -> HostFiles {
+        HostFiles { install, work, save: Mutex::new(None), modlist: Mutex::new(None) }
     }
 
     /// Sets the (snapshot of the) save that is handed out.
@@ -108,10 +107,8 @@ impl HostFiles {
 impl FileProvider for HostFiles {
     fn resolve(&self, what: FileKind, name: &str) -> Option<(PathBuf, String)> {
         match what {
-            FileKind::Launcher => {
-                let shown = self.exe.file_name()?.to_string_lossy().into_owned();
-                Some((self.exe.clone(), shown))
-            }
+            // Never handed out: the host refuses it before it asks here.
+            FileKind::Launcher => None,
             FileKind::Mod => {
                 let path = modinstall::script_path(&self.install);
                 path.is_file().then(|| (path, modinstall::SCRIPT_NAME.to_string()))

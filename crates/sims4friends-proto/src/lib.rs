@@ -5,8 +5,8 @@
 //!
 //! The *bootstrap* part (framing, `Hello`, `Challenge`, `AuthResponse`,
 //! `AuthOk`, `Reject`, and the `File*` messages) must never change in an
-//! incompatible way: it is what lets a peer with an old launcher fetch the
-//! host's launcher and update itself. Everything else is versioned by
+//! incompatible way: it is what lets a peer with another launcher learn the
+//! host's version (and fetch that release). Everything else is versioned by
 //! [`PROTO_VERSION`].
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -229,7 +229,7 @@ pub struct Identity {
     /// `steam`, `ea` or `unknown`.
     #[serde(default)]
     pub platform: String,
-    /// `windows`, `macos`, `linux`. A launcher is only fetched from a host with the same value.
+    /// `windows`, `macos`, `linux`. A launcher only follows a host with the same value.
     #[serde(default)]
     pub os: String,
 }
@@ -295,7 +295,7 @@ pub struct Reject {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileKind {
-    /// The host's launcher executable.
+    /// The host's launcher executable. Asked for by versions up to 0.6.3; no host hands it out any more.
     Launcher,
     /// The host's `.ts4script`.
     Mod,
@@ -379,7 +379,7 @@ pub struct ModEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusState {
-    /// Fetching the host's launcher, will reconnect.
+    /// Updating the launcher to the host's version, will reconnect.
     UpdatingLauncher,
     /// Waiting for Steam / EA to update the game.
     UpdatingGame,

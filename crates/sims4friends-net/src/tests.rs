@@ -72,12 +72,12 @@ impl FileProvider for Files {
     fn resolve(&self, what: FileKind, name: &str) -> Option<(PathBuf, String)> {
         self.calls.lock().unwrap().push((what, name.to_string()));
         match what {
-            FileKind::Launcher => Some((self.root.join("launcher.bin"), "sims4friends.exe".into())),
+            FileKind::Mod => Some((self.root.join("mod.bin"), "sims4friends.ts4script".into())),
             FileKind::Save => Some((self.root.join("save.bin"), "Slot_00000002.save".into())),
             FileKind::ModList => Some((self.root.join("modlist.json"), "modlist.json".into())),
             // Deliberately naive: joins whatever it is given.
             FileKind::ModFile => Some((self.root.join("mods").join(name), name.to_string())),
-            FileKind::Mod => None,
+            FileKind::Launcher => None,
         }
     }
 }
@@ -98,7 +98,7 @@ fn start_host_with(t: Timings, allow: fn(IpAddr) -> bool) -> World {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("host");
     std::fs::create_dir_all(root.join("mods").join("sub")).unwrap();
-    std::fs::write(root.join("launcher.bin"), pattern(300_000, 1)).unwrap();
+    std::fs::write(root.join("mod.bin"), pattern(300_000, 1)).unwrap();
     std::fs::write(root.join("save.bin"), pattern(3_000_000, 2)).unwrap();
     std::fs::write(root.join("modlist.json"), br#"[{"path":"sub/a.package","size":5,"sha256":"x"}]"#).unwrap();
     std::fs::write(root.join("mods").join("sub").join("a.package"), b"hello").unwrap();
@@ -577,17 +577,17 @@ fn assert_no_leftovers(dest: &Path) {
 fn file_fetch_before_ready() {
     let w = start_host();
     let out = w.dir.path().join("client");
-    let launcher = pattern(300_000, 1);
-    let sha = auth::sha256_hex(&launcher);
+    let script = pattern(300_000, 1);
+    let sha = auth::sha256_hex(&script);
     let mut p = pending(w.addr, "Anna");
 
     // Multi-chunk download with expected hash and progress.
     let dest = out.join("new").join("sims4friends.exe");
     let mut seen = Vec::new();
-    let meta = p.fetch(FileKind::Launcher, "", &dest, Some(&sha.to_uppercase()), &mut |a, b| seen.push((a, b))).unwrap();
-    assert_eq!((meta.what, meta.name.as_str(), meta.size), (FileKind::Launcher, "sims4friends.exe", 300_000));
+    let meta = p.fetch(FileKind::Mod, "", &dest, Some(&sha.to_uppercase()), &mut |a, b| seen.push((a, b))).unwrap();
+    assert_eq!((meta.what, meta.name.as_str(), meta.size), (FileKind::Mod, "sims4friends.ts4script", 300_000));
     assert_eq!(meta.sha256, sha);
-    assert_eq!(std::fs::read(&dest).unwrap(), launcher);
+    assert_eq!(std::fs::read(&dest).unwrap(), script);
     assert_eq!(seen.first(), Some(&(0, 300_000)));
     assert_eq!(seen.last(), Some(&(300_000, 300_000)));
     assert_eq!(seen.len(), 1 + 3, "128 KiB chunks");
@@ -597,7 +597,7 @@ fn file_fetch_before_ready() {
 
     // Expected hash differs: error, nothing left behind, connection still usable.
     let bad = out.join("bad.exe");
-    let err = p.fetch(FileKind::Launcher, "", &bad, Some(&"0".repeat(64)), &mut |_, _| {}).unwrap_err();
+    let err = p.fetch(FileKind::Mod, "", &bad, Some(&"0".repeat(64)), &mut |_, _| {}).unwrap_err();
     assert!(err.to_string().contains("checksum"), "{err}");
     assert_no_leftovers(&bad);
 
@@ -623,10 +623,10 @@ fn file_fetch_before_ready() {
     p.fetch(FileKind::ModFile, "sub/a.package", &dest, None, &mut |_, _| {}).unwrap();
     assert_eq!(std::fs::read(&dest).unwrap(), b"hello");
 
-    // Not available (provider says None / file missing).
-    let err = p.fetch(FileKind::Mod, "", &out.join("m.ts4script"), None, &mut |_, _| {}).unwrap_err();
-    assert!(err.to_string().contains("not available"), "{err}");
-    assert_no_leftovers(&out.join("m.ts4script"));
+    // The program is not handed out (versions up to 0.6.3 ask for it); a missing file is not there.
+    let err = p.fetch(FileKind::Launcher, "", &out.join("sims4friends.exe"), None, &mut |_, _| {}).unwrap_err();
+    assert!(err.to_string().contains("does not hand out"), "{err}");
+    assert_no_leftovers(&out.join("sims4friends.exe"));
     assert!(p.fetch_bytes(FileKind::ModFile, "sub/missing.package").is_err());
 
     // In-memory fetch.

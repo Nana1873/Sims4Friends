@@ -4,8 +4,11 @@
 mod common;
 
 use common::*;
-use sims4friends_proto::{Role, BROADCAST_PEER, HOST_PEER};
+use sims4friends_net::host::{Host, HostConfig, HostEvent};
+use sims4friends_net::FileProvider;
+use sims4friends_proto::{FileKind, Identity, Role, BOOTSTRAP_VERSION, BROADCAST_PEER, HOST_PEER, PROTO_VERSION};
 use std::path::Path;
+use std::sync::Arc;
 
 const V_NEW: &str = "1.130.84.1020";
 const V_OLD: &str = "1.129.10.1030";
@@ -188,8 +191,12 @@ fn modified_copy(dir: &Path) -> std::path::PathBuf {
     exe
 }
 
-/// (3) A client whose launcher differs fetches the host's launcher, verifies
-/// it, swaps itself, restarts with the same arguments and joins.
+/// Only a debug build reads it; a release build would ask GitHub itself.
+const UPDATES: &str = "SIMS4FRIENDS_TEST_UPDATES";
+
+/// (3) A client whose launcher differs fetches the release with the host's
+/// version, checks it against the host's program, swaps itself, restarts with
+/// the same arguments and joins.
 #[test]
 fn client_with_different_launcher_updates_itself_and_joins() {
     let host_fx = Fixture::new(V_NEW);
@@ -198,18 +205,20 @@ fn client_with_different_launcher_updates_itself_and_joins() {
     let exe = modified_copy(fx.root());
     let host_sha = sha256_file(Path::new(EXE));
     assert_ne!(sha256_file(&exe), host_sha);
+    let updates = Updates::with(&[(env!("CARGO_PKG_VERSION"), &std::fs::read(EXE).unwrap())]);
 
     let addr = format!("127.0.0.1:{port}");
-    let mut client = Proc::spawn_exe(&exe, "client Kopie", Some(&fx), &["join", &addr, "--name", "Kopie", "--code", "code"]);
-    client.wait_line("The host uses another Sims4Friends version");
+    let args = ["join", &addr, "--name", "Kopie", "--code", "code"];
+    let mut client = Proc::spawn_with(&[(UPDATES, &updates.place)], &exe, "client Kopie", Some(&fx), &args);
+    client.wait_line("is loaded from GitHub and started");
     client.wait_line("Sims4Friends was updated and restarts");
     // From here on the output comes from the restarted launcher.
     client.wait_line("Sims4Friends was updated to the host's version and restarted");
     client.wait_line("Joined as player");
-    host.wait_line("Kopie is fetching your Sims4Friends version");
+    host.wait_line("Kopie is updating Sims4Friends to your version");
     host.wait_line("Kopie joined");
     assert_eq!(sha256_file(&exe), host_sha, "the client's executable is now the host's");
-    assert_eq!(client.count("The host uses another Sims4Friends version"), 1, "no update loop:\n{}", client.output());
+    assert_eq!(client.count("is loaded from GitHub and started"), 1, "no update loop:\n{}", client.output());
 
     // The restarted launcher is fully wired: its mod bridge answers.
     let mut m = FakeMod::connect(&fx);
@@ -217,6 +226,66 @@ fn client_with_different_launcher_updates_itself_and_joins() {
 
     assert_eq!(client.stop(), 0, "{}", client.output());
     assert!(!exe.with_file_name("sims4friends.exe.sims4friends-tmp").exists());
+}
+
+/// A host as the net crate makes it, saying it has `version` of the launcher.
+fn host_saying(version: &str) -> (Host, std::sync::mpsc::Receiver<HostEvent>) {
+    struct NoFiles;
+    impl FileProvider for NoFiles {
+        fn resolve(&self, _: FileKind, _: &str) -> Option<(std::path::PathBuf, String)> {
+            None
+        }
+    }
+    let identity = Identity {
+        name: "Hosti".into(),
+        bootstrap: BOOTSTRAP_VERSION,
+        proto: PROTO_VERSION,
+        app_version: version.into(),
+        app_sha256: "ab".repeat(32),
+        mod_sha256: String::new(),
+        game_version: V_NEW.into(),
+        game_build: String::new(),
+        platform: "steam".into(),
+        os: std::env::consts::OS.into(),
+    };
+    let bind = vec!["127.0.0.1:0".parse().unwrap()];
+    Host::start(HostConfig { bind, room_code: "code".into(), identity, files: Arc::new(NoFiles), save: None }).unwrap()
+}
+
+/// (3a) A launcher is only replaced by the release the host really runs, and
+/// never by an older one: the signature says a release is genuine, not current.
+#[test]
+fn a_host_cannot_make_a_client_run_anything_else() {
+    let other = b"not what the host runs".to_vec();
+    type Releases<'a> = &'a [(&'a str, &'a [u8])];
+    let cases: [(&str, Releases, &str); 4] = [
+        ("0.0.1", &[("0.0.1", &other)], "The host has the older Sims4Friends version 0.0.1"),
+        ("999.0.0", &[("999.0.0", &other)], "is not the published one"),
+        ("999.0.0", &[], "could not be found on GitHub"),
+        ("999.0/../x", &[], "is not a version"),
+    ];
+    for (version, releases, said) in cases {
+        let (host, events) = host_saying(version);
+        let updates = Updates::with(releases);
+        let fx = Fixture::new(V_NEW);
+        let exe = modified_copy(fx.root());
+        let sha = sha256_file(&exe);
+        let addr = host.local_addrs()[0].to_string();
+        let args = ["join", &addr, "--name", "Kopie", "--code", "code"];
+        let mut client = Proc::spawn_with(&[(UPDATES, &updates.place)], &exe, "client Kopie", Some(&fx), &args);
+        assert_eq!(client.wait_exit(), 1, "{version}: {}", client.output());
+        assert!(client.output().contains(said), "{version}: {}", client.output());
+        assert_eq!(sha256_file(&exe), sha, "{version}: executable untouched");
+        assert!(!updates.asked().iter().any(|path| path.ends_with(".zip")), "{version}: {:?}", updates.asked());
+        if !version.starts_with("999.0.0") {
+            assert!(updates.asked().is_empty(), "{version}: {:?}", updates.asked());
+        }
+        if version == "0.0.1" {
+            let told = |e| matches!(e, HostEvent::Status { status, .. } if status.detail.contains("has the newer Sims4Friends version"));
+            let wait = std::time::Duration::from_secs(10);
+            assert!(std::iter::from_fn(|| events.recv_timeout(wait).ok()).any(told), "the host hears that it has to update");
+        }
+    }
 }
 
 /// (3b) The loop guard: a launcher that was just updated and still differs stops.

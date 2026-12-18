@@ -791,7 +791,7 @@ impl Gui {
                 !state.stop.load(Ordering::Relaxed)
             });
             let result = fetched.and_then(|fetched| match fetched {
-                Some(fetched) => update::install(&exe, &release, &fetched, &args).map(|()| true),
+                Some(fetched) => update::install(&exe, &release, &fetched, &args, &update::start).map(|()| true),
                 None => Ok(false),
             });
             Some(Done::Installed(result.map_err(|e| format!("{e:#}"))))

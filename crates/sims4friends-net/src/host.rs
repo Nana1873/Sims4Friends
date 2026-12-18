@@ -1145,6 +1145,11 @@ fn send_file(sh: &Shared, outbox: &Outbox, req: &FileRequest, key: &[u8; 32]) ->
     if req.what == sims4friends_proto::FileKind::ModFile && req.name.is_empty() {
         return Err(wire!("The file name is missing."));
     }
+    // Asked for by versions up to 0.6.3, which updated themselves with the host's
+    // program. A program comes from a signed release only.
+    if req.what == sims4friends_proto::FileKind::Launcher {
+        return Err(wire!("The host does not hand out Sims4Friends any more. Please update it yourself: its window offers the new version."));
+    }
     let (path, display) = sh.files.resolve(req.what, &req.name).ok_or_else(|| wire!("The file is not available at the host."))?;
     let unreadable = |_| wire!("The host cannot read the file.");
     let mut file = std::fs::File::open(&path).map_err(unreadable)?;

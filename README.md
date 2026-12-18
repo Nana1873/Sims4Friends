@@ -114,9 +114,10 @@ statistics.
 
 - **The host gets** your name, your game version, your packs, what you do in the game, the photos you take there, and logs
   and error reports for finding faults. Names of your mods can appear in those.
-- **You get** the host's save, the list of the host's mods and everything that happens in the world. Mods or
-  the host's version of Sims4Friends only if you agree.
-- **The internet** is only used to look for a new version on GitHub at the start. You can switch that off under **Settings**.
+- **You get** the host's save, the list of the host's mods and everything that happens in the world. The host's mods
+  only if you agree. The program Sims4Friends never comes from the host.
+- **The internet** is only used for new versions from GitHub: to look for one at the start (you can switch that off under
+  **Settings**), and, after a question, to load the host's version if yours is older.
 - **Little traffic:** about 5 to 15 KB per second in a recorded round with three people, more while loading and travelling.
 
 **Only play with people you trust, on a network you trust.** The host decides who comes in, but the data is not encrypted on

@@ -44,8 +44,8 @@ if absolutely necessary.
    `sims4friends_proto::auth`). Without a room code the host reports `HostEvent::Knock`, keeps the client waiting with
    `Ping` and waits for `Host::answer_knock`; `AuthOk.pass` then counts as room code as long as the host runs.
 2. The client computes `sims4friends_proto::version::compare(local, host)` and fixes in this order:
-   - `Launcher`: `FileRequest{Launcher}` → load the file, check SHA-256 against `host.identity.app_sha256`
-     (authenticated by the HMAC), replace its own exe, restart with the same arguments.
+   - `Launcher`: fetch the release with the host's version from GitHub (see “Updates from GitHub”), replace its own
+     exe, restart with the same arguments. The host hands out no program.
    - `Mod`: reinstall the embedded mod; if still different after that, `FileRequest{Mod}`.
    - `Game` with `local_older`: send `Status{UpdatingGame}`, trigger the update in Steam/EA, poll until the version
      matches, then go on. Otherwise `Status{HostMustUpdateGame}` – the host's launcher triggers its update.
@@ -281,6 +281,11 @@ host while a player is ready, as it always does at the player. The pause button 
 - It is only offered outside a session and only installed after a click: the same zip that players download is fetched and
   checked, its exe replaces the running one (`selfupdate`) and goes on in the window. If it ends at once, the old one comes
   back.
+- Who joins a host with another launcher gets, after a question, the release with exactly the host's version
+  (`Place::exactly`), also with the search switched off. Without a person at the keyboard it goes on unasked. Only if the host's version is not older than the own one, and
+  only if the signed program is the one the host runs (`app_sha256`): a signature says that a release is genuine, not that it
+  is current. A host with the older version is told to update; a host with a build that was never published cannot be
+  followed. Versions up to 0.6.3 loaded the host's program instead; a host refuses that now with a text that says so.
 - The fetching is done by WinHTTP (certificates and proxy of Windows).
 - To try it: a debug build takes a test server and key from `SIMS4FRIENDS_TEST_UPDATES` (`<address> <public key>`; it asks
   for `<address>/list` and `<address>/files/v<version>/<name>`). Release builds do not have that.

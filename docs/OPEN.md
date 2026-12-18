@@ -45,7 +45,8 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Launcher: update from GitHub | ✅ | ✅ | Dec 17: from the real 0.5.2 to 0.6.0 on one PC; worked for the players too |
 | Launcher: “Fix all” with the firewall | ❓ | ✅ | Dec 17: works, but too easy to overlook; since then a note at the top of the page, not seen by players yet |
 | Launcher: packs synced, whose are missing is in the log (6) | ❓ | ✅ | Dec 18: the host with five packs more than the player |
-| Launcher: update from the host, choosing folders | ❓ | ❓ | |
+| Launcher: joining a host with another version loads its release from GitHub | ✅ | ❓ | with a test server instead of GitHub; the released 0.6.3 gets a clear refusal from a new host |
+| Launcher: choosing folders | ❓ | ❓ | |
 | Windows 10 | ❓ | ✅ | a player with the LTSC edition |
 | Linux | ❓ | ❓ | |
 | Long sessions | ❓ | 🟡 | Dec 18: one hour, two travels, no crash, no exception file |
@@ -204,6 +205,12 @@ Others:
 - The save of a lobby is fixed (`SaveOffer`). If the host saves under another name during the round, that save is not handed
   out, and loading anew goes on from the old one. Not tried in the game, read from the code.
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
+- A launcher follows a host only to a published version, with internet (GitHub), and never to an older one. Who has 0.6.3
+  or older and joins a newer host is told to update in the own window first; the host then reads “is updating …
+  reconnects” for a player who does not come back. Say so in the changelog of the next version. Not tried: the question
+  in the window with the restart after it, and real GitHub (a test server stood in).
+- With equal launchers and another mod at the host, the host's mod file is still taken over if the player typed the room
+  code (`mod_source`). It is Python that runs in the game, from the host: the weakness the launcher's update just lost.
 - After a self-update in the console a typed line (e.g. `again`) can get lost; type it once more.
 - The launcher knows the names of the game's buttons only in English and German. If the game runs in another language, it
   uses the name in the launcher's own language.

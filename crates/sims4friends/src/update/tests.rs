@@ -108,6 +108,18 @@ fn the_newest_signed_release_is_found_and_fetched() {
 
 #[cfg(windows)]
 #[test]
+fn the_release_of_one_version_is_found_for_who_joins_a_host() {
+    let exe = b"program".to_vec();
+    let place = server(release(&secret(1), &exe, &zip_with(&exe)));
+    let found = place.exactly("0.9.0").unwrap();
+    assert!(found.is_program(&sha256_hex(&exe).to_uppercase()) && !found.is_program(&sha256_hex(b"another")));
+    assert!(place.exactly("0.4.0").is_err(), "listed, but its files are not there");
+    // A version from the network does not become an address.
+    assert!(place.exactly("0.9.0/../x").unwrap_err().to_string().contains("is not a version"));
+}
+
+#[cfg(windows)]
+#[test]
 fn nothing_from_somebody_else_is_taken() {
     let exe = b"program".to_vec();
     let place = server(release(&secret(2), &exe, &zip_with(&exe)));
@@ -158,8 +170,8 @@ fn a_program_that_does_not_start_is_taken_back() {
     std::fs::write(&exe, b"old").unwrap();
     let release = Release { exe_sha256: sha256_hex(b"no program"), ..Release::example("0.9.0", "") };
     let fetched = |program: &[u8]| Fetched { program: program.to_vec(), beside: vec![("LICENSE.txt".into(), b"new".to_vec())] };
-    assert!(install(&exe, &release, &fetched(b"no program"), &[]).is_err());
-    assert!(install(&exe, &release, &fetched(b"something else"), &[]).is_err());
+    assert!(install(&exe, &release, &fetched(b"no program"), &[], &start).is_err());
+    assert!(install(&exe, &release, &fetched(b"something else"), &[], &start).is_err());
     assert_eq!(std::fs::read(&exe).unwrap(), b"old");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }

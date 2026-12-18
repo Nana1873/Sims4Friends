@@ -162,6 +162,61 @@ pub fn sha256_file(path: &Path) -> String {
     sims4friends_proto::auth::sha256_hex(&std::fs::read(path).unwrap())
 }
 
+/// The project's releases on a web server of the test. A debug build asks it
+/// instead of GitHub when `SIMS4FRIENDS_TEST_UPDATES` is [`Updates::place`].
+pub struct Updates {
+    pub place: String,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Updates {
+    /// One signed release per (version, program).
+    pub fn with(releases: &[(&str, &[u8])]) -> Updates {
+        use ed25519_dalek::Signer;
+        let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+        let hex = |data: &[u8]| data.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let sha = sims4friends_proto::auth::sha256_hex;
+        let mut files = std::collections::HashMap::new();
+        for (version, exe) in releases {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("Sims4Friends/sims4friends.exe", stored).unwrap();
+            zip.write_all(exe).unwrap();
+            let zip = zip.finish().unwrap().into_inner();
+            let facts = serde_json::to_vec(&serde_json::json!({
+                "program": "sims4friends", "version": version, "news": {},
+                "zip_size": zip.len(), "zip_sha256": sha(&zip), "exe_size": exe.len(), "exe_sha256": sha(exe),
+            }))
+            .unwrap();
+            files.insert(format!("/files/v{version}/update.sig"), hex(&key.sign(&facts).to_bytes()).into_bytes());
+            files.insert(format!("/files/v{version}/update.json"), facts);
+            files.insert(format!("/files/v{version}/Sims4Friends-{version}.zip"), zip);
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let place = format!("http://{} {}", listener.local_addr().unwrap(), hex(key.verifying_key().as_bytes()));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = String::new();
+                let _ = BufReader::new(&stream).read_line(&mut request);
+                let path = request.split(' ').nth(1).unwrap_or_default().to_string();
+                let (status, body) = files.get(&path).map_or(("404 Not Found", &b""[..]), |b| ("200 OK", b));
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(body);
+                seen.lock().unwrap().push(path);
+            }
+        });
+        Updates { place, asked }
+    }
+
+    /// The paths that were asked for.
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
 /// A launcher child process with captured stdout + stderr.
 pub struct Proc {
     pub label: String,
@@ -183,8 +238,13 @@ impl Proc {
 
     /// Like [`Proc::spawn_exe`], with the texts in `language` (`en`, `de`).
     pub fn spawn_in(language: &str, exe: &Path, label: &str, fx: Option<&Fixture>, args: &[&str]) -> Proc {
+        Proc::spawn_with(&[("SIMS4FRIENDS_LANG", language)], exe, label, fx, args)
+    }
+
+    /// Like [`Proc::spawn_exe`], with `env` set for the launcher.
+    pub fn spawn_with(env: &[(&str, &str)], exe: &Path, label: &str, fx: Option<&Fixture>, args: &[&str]) -> Proc {
         let mut cmd = Command::new(exe);
-        cmd.env("SIMS4FRIENDS_LANG", language);
+        cmd.env("SIMS4FRIENDS_LANG", "en").envs(env.iter().copied());
         cmd.env("SIMS4FRIENDS_TEST_SANDBOX", "1").env_remove("SIMS4FRIENDS_TEST_UPDATE_MARKER").env_remove("SIMS4FRIENDS_TEST_GAME_RUNNING");
         cmd.env_remove("SIMS4FRIENDS_TEST_LAUNCH_LOG");
         cmd.env_remove("SIMS4FRIENDS_CONFIG").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
