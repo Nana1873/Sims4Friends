@@ -135,6 +135,16 @@ the lot, Sims included.
   `OBJECT_CREATE`=41, `SIM_INFO_CREATE`=43, `CLIENT_CREATE`=50, `CLIENT_DELETE`=51, `SET_GAME_TIME`=86,
   `TRAVEL_SWITCH_TO_ZONE`=104, `SELECTABLE_SIMS_UPDATE`=120, `FOCUS_CAMERA`=186, `HEARTBEAT`=523.
 - Read enums at runtime from `protocolbuffers.Consts_pb2` / `DistributorOps_pb2`, do not hard-code them.
+- [V] Contents the mod reads itself (Dec 17, on recordings of an armchair bought, moved twice and sold; `testchannel.Shown`):
+  `OBJECT_CREATE` data: field 2 the object's first operations (its `SET_LOCATION` among them), field 3 the definition
+  (443087 for that armchair). `SET_LOCATION` data: field 1 the transform, in it field 1 the place (x, y, z as 32 bit floats)
+  and field 2 the rotation, field 6 the routing surface (zone, level, type). `SET_MONEY` (entry: manager 7, the household):
+  field 1 the new balance, field 2 the reason, field 3 the amount shown (negative as 64 bits).
+- [A] `SET_LOCATION` data field 5 is the parent: 0 in everything recorded standing on the ground.
+- [V] The client's objects are more than `services.object_manager()`: `inventory_manager()` and `prop_manager()` are
+  `DistributableObjectManager`s too, all in `services.client_object_managers()` (read by `Client.get_objects_in_view_gen`).
+  Seen (Dec 18): what a Sim holds (definition 145433) is created under manager 1 with a parent and is not in
+  `object_manager()`; an object taken out of an inventory gets a `SET_LOCATION` and no `OBJECT_CREATE`.
 
 ## 3. (b) Feeding messages into the local client
 

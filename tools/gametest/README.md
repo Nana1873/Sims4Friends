@@ -90,6 +90,35 @@ full path of the exe. Expected about a minute later in the mod's log: “Script 
 of all installed `.ts4script`, ours too) and “Script mod …: … modules did not load” for the broken one only. In the main
 menu the game quits by closing its window (`CloseMainWindow`). Take the test mod out again.
 
+## Test channel
+
+```
+bash tools/gametest/channel_test.sh
+```
+
+- The game as host alone; the launcher stays and runs with `SIMS4FRIENDS_TEST_CHANNEL=1`. `channel_buy_test.py` buys an
+  armchair through the test channel, moves it and sells it (the steps of `sims4friends.buy`) and asks the game after
+  each step where it stands and how much money there is. Exit code 1 if something differs.
+- By hand, while such a launcher runs: `python -B tools/gametest/testchannel.py "<Mods>/Sims4Friends/sims4friends.json"
+  get state`, `get objects [id ...]`, `get compare`, `do buy '<steps as JSON>'`. Reading works in every session; `do`
+  only while nobody else is in it (`ARCHITECTURE.md`, “Test channel”).
+- `get compare` at the host of a round names per player what differs: `only_host` (id, definition), `only_player`,
+  `place` (id, the host's, the player's), `money`, `stream`; `off` for a player whose launcher runs without the switch.
+  Ask twice if something was just moving.
+- `bash tools/gametest/compare_test.sh`: the game as host with the two simulated players, which keep a real player's
+  table (`fakehost.py … tables`: started with the host's world, then fed by the stream; a tool may sign in beside
+  them). Anna buys an armchair, moves and sells it; Ben stops following (`deaf 2`), later does not answer
+  (`silent 2`). Expected: no difference after `ready` and after the purchase, Ben's wrong place, then his armchair
+  too many and 128 of money (with what the world made meanwhile as `only_host`), then “no answer”; and no
+  difference in 150 s of idling (`IDLE=<seconds>`). `compare-cap.bin` keeps what Anna got, for looking up a difference.
+  This runs the host's half only.
+- `bash tools/gametest/compare_player_test.sh`: the player's half. The game as player with the switch on;
+  `compare_player.py` replays the host from `buy.bin`, asks the player's mod what its client has before the first
+  batch, keeps a table of its own of what it sends and asks like a host every 15 s and at the end. Expected in
+  `cp.log`: every “look … same”, “State at the player … as sent”, “comparison at the player: all there”. Shows that
+  the player's table starts from its real world and follows what is played into its client; not whether the client
+  drew it.
+
 ## Buy mode
 
 ```

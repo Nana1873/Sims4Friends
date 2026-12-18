@@ -186,6 +186,8 @@
   "The window could not be opened ({error}).\n\nIt works in the console with: sims4friends console": "Das Fenster konnte nicht geöffnet werden ({error}).\n\nIn der Konsole geht es mit: sims4friends konsole",
   "New version {version}": "Neue Version {version}",
   "Look for new versions on GitHub at the start": "Beim Start auf GitHub nach neuen Versionen suchen",
+  "Test channel for developers": "Testkanal für Entwickler",
+  "Lets a test tool on this PC read what the game shows, from the next session on. Only needed when hunting a fault.": "Lässt ein Testwerkzeug auf diesem PC lesen, was das Spiel zeigt, ab der nächsten Sitzung. Nur nötig, wenn ein Fehler gesucht wird.",
   "Starting the new version": "Die neue Version startet",
   "Update and restart": "Aktualisieren und neu starten",
   "The update did not work": "Das Update hat nicht geklappt",

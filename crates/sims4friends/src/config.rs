@@ -26,6 +26,8 @@ pub struct Config {
     pub language: String,
     /// Do not look for a newer version at the start.
     pub no_update_search: bool,
+    /// The developer switch: test tools on this PC may ask the game (`app::ENV_TEST_CHANNEL` does the same).
+    pub test_channel: bool,
 }
 
 fn candidates() -> Vec<PathBuf> {

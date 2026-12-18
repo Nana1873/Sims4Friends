@@ -20,7 +20,8 @@ I() { powershell -ExecutionPolicy Bypass -File "$HERE/input.ps1" "$@" || exit 1;
 cheat() {   # one line into the game's cheat console
     I combo ctrl+shift+c; sleep 1; I text "$1"; I key enter; sleep 1; I combo ctrl+shift+c; sleep 1
 }
-# Starts the launcher as host on SLOT and waits until the home lot is loaded.
+# Starts the launcher as host on SLOT and waits until the home lot is loaded. Then the launcher is stopped, so that a
+# script can take its place; "host_home keep" leaves it running.
 host_home() {
     # The other multiplayer mod goes aside first (by its names only); never start the game with it.
     "$EXE" doctor --fix --yes > /dev/null 2>&1
@@ -34,7 +35,7 @@ host_home() {
     sleep 7; echo lock >> "$WORK/cmd"; sleep 2; echo start >> "$WORK/cmd"
     local t=0; until [ "$(count "World ready (zone $HOME_ZONE")" -gt "$n0" ] || [ $t -gt 400 ]; do sleep 3; t=$((t+3)); done
     [ $t -gt 400 ] && { echo "home lot not loaded"; exit 1; }
-    sleep 5; stop_launcher
+    sleep 5; [ "$1" = keep ] || stop_launcher
 }
 shot() { powershell -ExecutionPolicy Bypass -File "$HERE/shot.ps1" "$1" "$WORK" > /dev/null 2>&1; }
 # At the start of a test: a running game may be somebody's; do not touch it.

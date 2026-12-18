@@ -98,6 +98,11 @@ pub enum Kind {
     Session = 0x51,
     /// Mod -> launcher: what the running game looks like ([`ModState`]).
     ModState = 0x52,
+    /// A request of a test tool to the mod, and the mod's answer: JSON, the
+    /// answer has the request's `id`. See `mod/sims4friends_mod/testchannel.py`.
+    Test = 0x53,
+    /// Test tool -> launcher, instead of a `ModHello`: JSON [`TestHello`].
+    TestHello = 0x54,
 }
 
 impl Kind {
@@ -130,6 +135,8 @@ impl Kind {
             0x50 => ModHello,
             0x51 => Session,
             0x52 => ModState,
+            0x53 => Test,
+            0x54 => TestHello,
             _ => return None,
         })
     }
@@ -651,6 +658,14 @@ pub struct ModHello {
     pub token: String,
 }
 
+/// First frame of a test tool on the port of the mod. Only accepted while the
+/// launcher's developer switch is on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestHello {
+    /// The token in `sims4friends.json`, as in [`ModHello`].
+    pub token: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -685,6 +700,10 @@ pub struct Session {
     /// menu, connection lost). Nobody waits for them, not even after a travel.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<u16>,
+    /// This launcher's developer switch is on: the mod answers test tools
+    /// (`Kind::Test`). Filled in by the bridge.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test_channel: bool,
 }
 
 /// Mod -> launcher: sent after `ModHello` and whenever something changes.
@@ -770,6 +789,7 @@ mod tests {
         assert_eq!(Kind::from_u8(0x0A), Some(Kind::Lobby));
         assert_eq!(Kind::from_u8(0x15), Some(Kind::FileAuth));
         assert_eq!(Kind::from_u8(0x52), Some(Kind::ModState));
+        assert_eq!(Kind::from_u8(0x54), Some(Kind::TestHello));
     }
 
     #[test]

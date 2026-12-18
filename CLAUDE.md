@@ -80,6 +80,9 @@ Two games on one PC do not work: Steam does not allow a second one, and the game
 - Simulating a player: it has to sign in like a mod (`hello`/`ready`). Test commands in the game:
   `sims4friends.window [player]`, `sims4friends.items [player]`, `sims4friends.gamelog on|off` (the game's own warnings
   into the mod's log).
+- Asking the game instead of clicking and comparing pictures: the test channel (`tools/gametest/testchannel.py`,
+  launcher with `SIMS4FRIENDS_TEST_CHANNEL=1`). It reads the state, compares host and players (also in a round of
+  real players) and, for a host who is alone, buys and moves.
 - Lobby and packs alone: a second game folder of empty pack folders, laid out as in
   `crates/sims4friends/tests/common/mod.rs`. Then `SIMS4FRIENDS_CONFIG=<own file> sims4friends join 127.0.0.1
   --no-launch --ipc-port 0 --game-dir … --user-dir …`, host without `--no-save`.

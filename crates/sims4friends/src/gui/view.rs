@@ -460,6 +460,10 @@ fn settings_page(gui: &mut Gui, ctx: &Context) {
                 theme::checkbox(ui, &mut draft.update_search, ts!("Look for new versions on GitHub at the start"))
                     .on_hover_text(ts!("Only asks GitHub for the newest version. Nothing is installed without your click."))
             });
+            form_row(ui, "", |ui, _| {
+                theme::checkbox(ui, &mut draft.test_channel, ts!("Test channel for developers"))
+                    .on_hover_text(ts!("Lets a test tool on this PC read what the game shows, from the next session on. Only needed when hunting a fault."))
+            });
             divider(ui);
             let game = std::path::PathBuf::from(draft.game_dir.trim());
             let user = std::path::PathBuf::from(draft.user_dir.trim());

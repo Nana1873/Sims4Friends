@@ -59,6 +59,7 @@ pub struct SettingsDraft {
     pub game_dir: String,
     pub user_dir: String,
     pub update_search: bool,
+    pub test_channel: bool,
     /// Both folders as the form was opened; only changed ones are kept.
     opened: (String, String),
 }
@@ -614,6 +615,7 @@ impl Gui {
             game_dir: game,
             user_dir: user,
             update_search: !self.cfg.no_update_search,
+            test_channel: self.cfg.test_channel,
         }));
     }
 
@@ -633,6 +635,7 @@ impl Gui {
     pub fn save_settings(&mut self) {
         let Some(Dialog::Settings(draft)) = self.dialog.take() else { return };
         self.cfg.name = clean_name(&draft.name);
+        self.cfg.test_channel = draft.test_channel;
         if self.cfg.no_update_search == draft.update_search {
             self.cfg.no_update_search = !draft.update_search;
             self.update = None;

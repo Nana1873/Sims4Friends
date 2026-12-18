@@ -20,6 +20,10 @@ use std::time::{Duration, Instant};
 /// The `.ts4script` built by `build.rs` from `mod/sims4friends_mod`.
 pub const MOD_ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sims4friends.ts4script"));
 
+/// Developer switch, off unless set: test tools may ask the game through the
+/// bridge to the mod (`sims4friends_net::ipc`, `tools/gametest/testchannel.py`).
+pub const ENV_TEST_CHANNEL: &str = "SIMS4FRIENDS_TEST_CHANNEL";
+
 /// Longest time a game update is waited for.
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(3 * 60 * 60);
 
@@ -66,6 +70,8 @@ pub struct App {
     pub app_sha256: String,
     /// SHA-256 of the embedded mod archive.
     pub embedded_mod_sha256: String,
+    /// The developer switch is on, in the settings or through `ENV_TEST_CHANNEL`.
+    pub test_channel: bool,
 }
 
 impl App {
@@ -91,7 +97,8 @@ impl App {
         let app_sha256 = auth::sha256_reader(file).with_context(|| t!("{path} could not be read", path = exe.display()))?;
         log::debug!("launcher {} sha256 {}", exe.display(), app_sha256);
         log::debug!("game dir {}, user dir {}", install.game_dir.display(), install.user_dir.display());
-        Ok(App { globals, install, system, exe, app_sha256, embedded_mod_sha256: auth::sha256_hex(MOD_ARCHIVE) })
+        let test_channel = cfg.test_channel || std::env::var_os(ENV_TEST_CHANNEL).is_some_and(|v| !v.is_empty());
+        Ok(App { globals, install, system, exe, app_sha256, embedded_mod_sha256: auth::sha256_hex(MOD_ARCHIVE), test_channel })
     }
 
     pub fn sandbox(&self) -> bool {
@@ -154,13 +161,17 @@ impl App {
     /// (the mod learns the port from `sims4friends.json`).
     pub fn start_bridge(&self) -> Result<(Bridge, Receiver<ModEvent>, ModConfig)> {
         let token = auth::nonce();
+        let test_channel = self.test_channel;
+        if test_channel {
+            log::info!("test channel on");
+        }
         let started = match self.globals.ipc_port {
-            Some(port) => Bridge::start(port, token.clone())?,
-            None => match Bridge::start(DEFAULT_IPC_PORT, token.clone()) {
+            Some(port) => Bridge::start(port, token.clone(), test_channel)?,
+            None => match Bridge::start(DEFAULT_IPC_PORT, token.clone(), test_channel) {
                 Ok(b) => b,
                 Err(e) => {
                     log::debug!("default ipc port busy ({e:#}), picking a free one");
-                    Bridge::start(0, token.clone())?
+                    Bridge::start(0, token.clone(), test_channel)?
                 }
             },
         };

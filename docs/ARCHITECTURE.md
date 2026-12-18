@@ -135,7 +135,7 @@ pub mod ipc {   // bridge launcher <-> mod, 127.0.0.1 only
     pub enum ModEvent { Connected(ModHello), Game(GameMsg /* peer = target */), Disconnected }
     pub struct Bridge;
     impl Bridge {
-        pub fn start(port: u16, token: String) -> anyhow::Result<(Bridge, Receiver<ModEvent>)>; // port 0 = pick a free one
+        pub fn start(port: u16, token: String, test_channel: bool) -> anyhow::Result<(Bridge, Receiver<ModEvent>)>; // port 0 = pick a free one
         pub fn port(&self) -> u16;
         pub fn set_session(&self, s: sims4friends_proto::Session);   // remembers the state, sends it again after a reconnect
         pub fn deliver(&self, msg: GameMsg);                     // peer = source
@@ -320,6 +320,33 @@ host while a player is ready, as it always does at the player. The pause button 
 - Questions wait for their player, even if that player loads anew or loses the connection. The host only gets them when
   the player no longer belongs to the session (`HostCtl._belongs`). The exception is the report after a job event: it
   asks nothing but blocks saving, so the host gets it at once.
+
+## Test channel
+
+For finding out what went wrong, above all in a round of real players: a tool asks the running games, without clicks
+and pictures.
+
+- Off unless switched on in the launcher's settings (“Test channel for developers”, kept in its settings file) or
+  by `SIMS4FRIENDS_TEST_CHANNEL=1`; everybody does that for their own launcher, and it counts from the next session
+  on. Then a tool may sign in at the port of the mod with the token from `sims4friends.json` (`TestHello`), beside the mod. The
+  launcher passes its `Test` frames to the mod and the answers back, nothing else (`ipc.rs`), and tells the mod of the
+  switch (`Session.test_channel`). A tool never talks to another PC.
+- The mod answers in `testchannel.py` (the requests are listed at its top). Reading always works: the state (money,
+  time, Sims) and the objects with their places.
+- **Comparing** (`get compare`, at the host): the host asks every ready player through the control messages `look` and
+  `seen`, as far as that player has the switch on, and names what differs from its own world: objects only one side
+  has, other places, other money, and faults in that player's stream. Objects are all a client has: what stands in
+  the world, what is in inventories and the props Sims hold (`gamehooks.objects_shown`). Places count for what stands
+  free and does not walk by itself (`gamehooks.walkers`).
+- A player's own world stands still during a round, and its money and places are from before; what the player sees is
+  what the host sent. So with the switch on, a player's mod keeps a table of what its client was given
+  (`testchannel.Shown`): it starts with the own world when `ready` goes out and follows the host's stream from then on
+  (objects made and removed, places, money). The player answers once everything that came before the question is played
+  in. The table says what the client was given, not what it drew: a black photo or a wrong colour is not found this
+  way, and Sims count only as there or not.
+- **Triggering** (`do`) only at a host while nobody else is in the session, so never with real players. So far what a
+  buy mode does, with the steps of `sims4friends.buy`, through the same `buy_closure`.
+- The tool: `tools/gametest/testchannel.py` (command line and `Channel` for scripts).
 
 ## Logs
 

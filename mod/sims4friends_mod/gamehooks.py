@@ -2111,7 +2111,7 @@ def world_snapshot():
     if places:
         out["sims"] = places
     try:
-        out["object_ids"] = sorted(objects_on_lot(quiet=True))
+        out["object_ids"] = sorted(objects_shown(world_only=True, quiet=True))
     except Exception:
         pass
     try:
@@ -2121,18 +2121,38 @@ def world_snapshot():
     return out
 
 
-def objects_on_lot(quiet=False):
-    """Ids of the objects of the loaded lot that the game shows its player,
-    sims included. VERIFIED: Distributor.add_object sets visible_to_client;
-    object_manager() holds what stands in the world (not inventories)."""
+def objects_shown(world_only=False, quiet=False):
+    """Ids of the objects this game has handed its client: what stands in the world (sims included), and unless
+    world_only what is in inventories and the props Sims hold.
+    VERIFIED: Distributor.add_object sets visible_to_client. VERIFIED (1.130, scripts): services.object_manager /
+    inventory_manager / prop_manager are DistributableObjectManagers and in services.client_object_managers(), which
+    Client.get_objects_in_view_gen reads. SEEN IN THE GAME (18.12.): objects made with a parent (definition 145433)
+    come to the players as OBJECT_CREATE under manager 1 and are not in object_manager(); an object taken out of an
+    inventory comes without an OBJECT_CREATE."""
+    import services
+    out = set()
+    for name in ("object_manager",) if world_only else ("object_manager", "inventory_manager", "prop_manager"):
+        try:
+            out.update(int(obj.id) for obj in getattr(services, name)().get_all()
+                       if getattr(obj, "visible_to_client", False))
+        except Exception:
+            if not quiet and _throttle.ok("objects_shown " + name):
+                log.exception("Objects of %s unreadable" % name)
+    return out
+
+
+def walkers():
+    """Ids of the objects that walk or drive by themselves: Sims, and things like a robot vacuum. Their place
+    changes without a SET_LOCATION. SEEN IN THE GAME (18.12.): one object crossed the lot and left it while the
+    players kept its first place. ASSUMED (1.130, scripts): GameObject.routing_component is set for exactly these."""
+    import services
     try:
-        import services
-        return frozenset(int(obj.id) for obj in services.object_manager().values()
-                         if getattr(obj, "visible_to_client", False))
+        return set(int(obj.id) for obj in services.object_manager().get_all()
+                   if getattr(obj, "routing_component", None) is not None)
     except Exception:
-        if not quiet and _throttle.ok("objects_on_lot"):
-            log.exception("Objects on the lot unreadable")
-        return frozenset()
+        if _throttle.ok("walkers"):
+            log.exception("Walking objects unreadable")
+        return set()
 
 
 def set_host_active_sim(sim_id):

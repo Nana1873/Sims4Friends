@@ -60,6 +60,11 @@ In this order. After a test also change the table above, and the short list for 
      loading.
 2. **Windows:** notebook, spellbook, university enrollment and action plans have not been looked at; the host's travel map
    only with simulated players.
+   - A question of the game at the host (seen Dec 18: “Would you say … likes small talk?”, yes/no) stopped the
+     clock with two players in the round. It had been a player's question that the host took over when both players
+     left; they came back while it was open. Wanted: such questions do not stop the world in a round, as with
+     changing an outfit. To check first: whether a question of the host's own does so too, or only one that was open
+     while the host was alone.
 3. **Buy mode** (how it works: `ARCHITECTURE.md`, “Buy mode”)
    - To check with real players: recolouring; two players at the same object; buying, rotating or moving something *else*
      must not make an object jump out of somebody's hand.
@@ -86,6 +91,43 @@ In this order. After a test also change the table above, and the short list for 
 7. **Job events when travelling** are unchecked (could not be reproduced in the game).
 8. **Mods that did not load** (`scripts.py`): not recognised are `.package` files, and archives the game does not load at
    all (too deep in folders).
+9. **Test channel** (issue 1, for finding out what went wrong in a round of real players; how it works:
+   `ARCHITECTURE.md`, “Test channel”). Built: the way through the launcher and its switch in the settings, reading
+   one game's state, comparing host and players (`get compare`: objects, places, money), and buying, moving and
+   selling at a host who is alone. In the game (Dec 18): `channel_test.sh` passed. `compare_test.sh` (the host's half,
+   simulated players): the differences made on purpose are named right, and objects and money stay the same through
+   150 s of idling since both sides count what is in inventories and the props Sims hold too
+   (`gamehooks.objects_shown`). The third run idled without a false alarm. The player's half ran in the game
+   (`compare_player_test.sh`): the table started from the real world (294 objects) and followed 2141 replayed batches,
+   six comparisons same, answers after about 100 ms. Two real launchers are untested. Scrap it if it does not prove useful. Next, in the issue's
+   order:
+   - **Unsettled, maybe a gap in the sync:** in the second run one object (never seen in a recording) crossed the
+     lot at the host while the players' place for it trailed far behind and changed only now and then. The host now
+     leaves out the places of objects with a routing component (`gamehooks.walkers`, an attribute read from the
+     scripts only), which hides this either way; the third run did not show such an object. When it shows again:
+     `get objects <id>` at the host for its definition, `watch <id>` in `fakehost.py` for what the stream says.
+   - A real round will not start out “same”: each game numbers what it makes itself, and on Dec 17 the object counts
+     at `ready` differed (1028/1029, 901/908). Compare once right after joining and read later answers against that.
+   - The comparison does not see: colours (the definition comes with an object's creation only, GAME_API 8.3), where
+     Sims stand, things on furniture (their place), whose inventory something is in, photos.
+   - A player's table starts when `ready` goes out. If its launcher is started anew in the middle of a round, or the
+     player drops out and comes back on the same lot, it starts from the own world, which is old by then.
+   - The question may overtake the last of the stream on its way to a player: ask twice before believing a
+     difference. Following the stream costs a player 5 to 10 µs per message (2 ms for the largest), measured on
+     recordings with Python 3.7, not in the game.
+   - Look back: the last minutes of changes (when, from whom) without a recording started before. Reuse the players'
+     logs at the host and `sims4friends.record`.
+   - Watch: compare regularly and report when the sides drift apart. The launcher already passes on `Test` frames the
+     mod sends unasked.
+   - More to trigger in local tests (recolouring), and simulated players: `fakehost.py` and `replay_host.py` play the
+     launcher, so a tool cannot sign in beside them and the comparison cannot be tried on one PC.
+   - An MCP server is only the wrapping of `testchannel.py`. Object ids need 64 bits: pass them as text where JSON
+     numbers are doubles.
+   - `get objects` lists only what stands free in the world (`lend_things`): nothing on furniture or in an inventory.
+   - “Alone” is what the launcher's list of players says. Whether a player of a locked lobby who lost the connection
+     is still in it has not been looked at; if not, the host counts as alone until that player is back.
+   - The host's comparison at `ready` (`HostCtl._compare_view`, into the log) reads the player's own world, which is
+     right at that moment only; it could become one with `get compare`.
 
 ## After that, in this order
 

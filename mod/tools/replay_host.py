@@ -84,7 +84,7 @@ def item_definitions(recording):
 
 
 class ReplayHost(object):
-    def __init__(self, recording, token, port=0, speed=1.0, log=None, any_save=False):
+    def __init__(self, recording, token, port=0, speed=1.0, log=None, any_save=False, test_channel=False):
         if not speed > 0:
             raise ValueError("speed must be > 0")
         self.recording = recording
@@ -93,6 +93,7 @@ class ReplayHost(object):
         self.log = log or Log()
         self.save = recording.meta.get("save") or {}
         self.any_save = any_save
+        self.test_channel = test_channel    # the launcher's developer switch (testchannel.py)
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind(("127.0.0.1", port))
         self.listener.listen(4)
@@ -157,7 +158,8 @@ class ReplayHost(object):
         self.log("Mod connected: version %s" % hello.get("mod_version"))
         sock.settimeout(None)
         session = proto.Session(proto.ROLE_CLIENT, PLAYER_ID, [proto.PeerInfo(proto.HOST_PEER, HOST_NAME),
-                                                              proto.PeerInfo(PLAYER_ID, PLAYER_NAME)])
+                                                              proto.PeerInfo(PLAYER_ID, PLAYER_NAME)],
+                                test_channel=self.test_channel)
         sock.sendall(proto.json_frame(proto.KIND_SESSION, session.to_obj()))
         return True
 

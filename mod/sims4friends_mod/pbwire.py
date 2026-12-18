@@ -18,7 +18,10 @@ WT_FIXED64 = 1
 WT_BYTES = 2
 WT_FIXED32 = 5
 
+MGR_OBJECT = 1
 MGR_CLIENT = 4
+# DistributorOps operation types whose contents the mod reads (testchannel.Shown says what is in them).
+OBJECT_DELETE, SET_LOCATION, OBJECT_CREATE, SET_MONEY = 1, 3, 41, 71
 
 
 class WireError(Exception):
@@ -206,17 +209,27 @@ def replace_varints(buf, values):
     return b"".join(out)
 
 
-def entry_object_id(entry):
-    """The object a ViewUpdate entry is about (channel = 1, manager = 1 / object = 2), or None.
-    SEEN IN THE GAME (16.12.): the recorded OBJECT_CREATE of a bought armchair carries it there."""
+def entry_target(entry):
+    """(manager, object) a ViewUpdate entry is about (channel = 1, in it manager = 1 / object = 2); None for
+    what is missing. SEEN IN THE GAME (16.12.): the recorded OBJECT_CREATE of a bought armchair carries it there,
+    manager 1; (17.12.) the household's SET_MONEY has manager 7."""
+    manager = obj_id = None
     for number, wire_type, value, _s, _e in fields(entry):
         if number == 1 and wire_type == WT_BYTES:
             for number2, wire_type2, value2, _a, _b in fields(value):
                 if number2 == 1 and wire_type2 == WT_BYTES:
                     for number3, _w3, value3, _x, _y in fields(value2):
-                        if number3 == 2:
-                            return value3
-    return None
+                        if number3 == 1:
+                            manager = value3
+                        elif number3 == 2:
+                            obj_id = value3
+                    return manager, obj_id
+    return manager, obj_id
+
+
+def entry_object_id(entry):
+    """The object a ViewUpdate entry is about, or None."""
+    return entry_target(entry)[1]
 
 
 def build_view_update(manager_id, object_id, op_type, op_data):

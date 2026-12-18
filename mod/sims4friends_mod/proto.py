@@ -21,6 +21,8 @@ KIND_NOTICE = 0x40
 KIND_MOD_HELLO = 0x50
 KIND_SESSION = 0x51
 KIND_MOD_STATE = 0x52
+KIND_TEST = 0x53         # a test tool's request and the answer to it (testchannel.py)
+KIND_TEST_HELLO = 0x54   # sent by the test tools only
 
 # GameMsg.channel values (see docs/ARCHITECTURE.md)
 CH_STREAM = 1    # host -> client: game messages
@@ -187,11 +189,12 @@ class Session(object):
     locked: the lobby is locked, `expected` is final.
     expected: host role, ids of the players the game has to wait for.
     resume: load the newest save from the main menu (only sent if true).
-    left: host role, ids of the players who left the round; nobody waits for them."""
-    __slots__ = ("role", "peer_id", "peers", "save_slot", "locked", "expected", "resume", "left")
+    left: host role, ids of the players who left the round; nobody waits for them.
+    test_channel: this launcher's developer switch is on (testchannel.py; only sent if true)."""
+    __slots__ = ("role", "peer_id", "peers", "save_slot", "locked", "expected", "resume", "left", "test_channel")
 
     def __init__(self, role=ROLE_IDLE, peer_id=0, peers=(), save_slot="", locked=False, expected=(),
-                 resume=False, left=()):
+                 resume=False, left=(), test_channel=False):
         self.role = role
         self.peer_id = int(peer_id)
         self.peers = list(peers)
@@ -200,6 +203,7 @@ class Session(object):
         self.expected = [int(i) for i in expected]
         self.resume = bool(resume)
         self.left = [int(i) for i in left]
+        self.test_channel = bool(test_channel)
 
     def to_obj(self):
         fields = [
@@ -214,6 +218,8 @@ class Session(object):
             fields.append(("resume", True))
         if self.left:
             fields.append(("left", list(self.left)))
+        if self.test_channel:
+            fields.append(("test_channel", True))
         return _ordered(fields)
 
     def peer_name(self, peer_id):
@@ -232,7 +238,7 @@ def parse_session(payload):
         peers = [_peer_info(p) for p in obj.get("peers", [])]
         return Session(role, obj["peer_id"], peers, str(obj.get("save_slot", "")),
                        bool(obj.get("locked", False)), obj.get("expected") or (),
-                       bool(obj.get("resume", False)), obj.get("left") or ())
+                       bool(obj.get("resume", False)), obj.get("left") or (), bool(obj.get("test_channel", False)))
     except ProtoError:
         raise
     except Exception as exc:

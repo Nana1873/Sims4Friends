@@ -669,3 +669,13 @@ fn the_search_for_updates_can_be_switched_off() {
     desk.click("Save settings");
     assert!(desk.gui().cfg.no_update_search && desk.gui().update.is_none());
 }
+
+#[test]
+fn the_test_channel_is_switched_on_in_the_settings() {
+    let mut desk = Desk::new(|g| g.open_settings());
+    desk.harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Test channel for developers").click();
+    desk.steps();
+    desk.click("Save settings");
+    // The session reads it from the saved settings (`App::new`), which the test sandbox leaves out.
+    assert!(desk.gui().cfg.test_channel);
+}

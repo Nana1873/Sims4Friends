@@ -983,7 +983,7 @@ fn wait_until(mut cond: impl FnMut() -> bool) {
 fn mod_bridge_round_trip() {
     let mut t = fast();
     t.handshake = ms(300);
-    let (bridge, events) = Bridge::start_with(0, "secret-token".into(), t).unwrap();
+    let (bridge, events) = Bridge::start_with(0, "secret-token".into(), false, t).unwrap();
     let port = bridge.port();
     assert_ne!(port, 0);
     assert!(!bridge.is_connected());
@@ -1076,6 +1076,61 @@ fn mod_bridge_round_trip() {
     // Dropping the bridge frees the port.
     drop(bridge);
     wait_until(|| TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+fn tester_connect(port: u16, token: &str) -> TcpStream {
+    let s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(WAIT)).unwrap();
+    raw_send(&s, &Frame::json(Kind::TestHello, &sims4friends_proto::TestHello { token: token.into() }));
+    s
+}
+
+#[test]
+fn a_test_tool_asks_the_mod_through_the_bridge() {
+    let ask = |id: u32| Frame::json(Kind::Test, &serde_json::json!({ "id": id, "get": "state" }));
+    let answer = |f: Frame| serde_json::from_slice::<serde_json::Value>(&f.payload).unwrap();
+
+    // Off unless the developer switch is on: refused like any unknown caller.
+    let (off, _events) = Bridge::start_with(0, "token".into(), false, fast()).unwrap();
+    assert!(raw_read(&tester_connect(off.port(), "token")).is(Kind::Reject));
+    drop(off);
+
+    let (bridge, events) = Bridge::start_with(0, "token".into(), true, fast()).unwrap();
+    let port = bridge.port();
+    assert!(raw_read(&tester_connect(port, "tokem")).is(Kind::Reject));
+
+    // Without a game the tool is told so.
+    let tool = tester_connect(port, "token");
+    raw_send(&tool, &ask(1));
+    let told = answer(raw_read_until(&tool, Kind::Test));
+    assert_eq!((told["id"].as_u64(), told["error"].is_string()), (Some(1), true), "{told}");
+    assert!(!bridge.is_connected() && events.try_recv().is_err(), "a test tool is no mod");
+
+    // Request to the mod, answer back; the mod's link stays.
+    let m = mod_connect(port, "token");
+    assert!(matches!(ev(&events), ModEvent::Connected(_)));
+    // The mod learns of the switch with every session.
+    assert!(raw_read(&m).parse::<sims4friends_proto::Session>("Session").unwrap().test_channel);
+    bridge.set_session(sims4friends_proto::Session { role: Role::Host, ..Default::default() });
+    assert!(raw_read_until(&m, Kind::Session).parse::<sims4friends_proto::Session>("Session").unwrap().test_channel);
+    raw_send(&tool, &game(1, 2, b"not for the game").to_frame());
+    raw_send(&tool, &ask(2));
+    assert_eq!(raw_read_until(&m, Kind::Test), ask(2));
+    let reply = Frame::json(Kind::Test, &serde_json::json!({ "id": 2, "world": true }));
+    raw_send(&m, &reply);
+    assert_eq!(raw_read_until(&tool, Kind::Test), reply);
+    assert!(bridge.is_connected());
+
+    // A newer tool replaces the old one; without any, the mod's answers are dropped.
+    let tool2 = tester_connect(port, "token");
+    raw_send(&tool2, &ask(3));
+    assert_eq!(raw_read_until(&m, Kind::Test), ask(3));
+    let mut sink = Vec::new();
+    let _ = (&tool).read_to_end(&mut sink);
+    drop(tool2);
+    raw_send(&m, &reply);
+    raw_send(&m, &game(BROADCAST_PEER, 1, b"still there").to_frame());
+    assert_eq!(ev(&events), ModEvent::Game(game(BROADCAST_PEER, 1, b"still there")));
 }
 
 /// Regression test: leaving must be noticed at once, every time. (With
@@ -1847,7 +1902,7 @@ fn pack_lists_and_hashes_are_cleaned() {
 
 #[test]
 fn mod_state_reaches_the_launcher_cleaned() {
-    let (bridge, events) = Bridge::start_with(0, "token".into(), fast()).unwrap();
+    let (bridge, events) = Bridge::start_with(0, "token".into(), false, fast()).unwrap();
     let m = mod_connect(bridge.port(), "token");
     assert!(matches!(ev(&events), ModEvent::Connected(_)));
     let state = ModState {

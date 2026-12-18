@@ -27,6 +27,7 @@ from . import proto
 from . import record
 from . import rules
 from . import scripts
+from . import testchannel
 from . import windows
 from . import wire
 from .lang import Text
@@ -61,7 +62,7 @@ LATE_SHOW_OPS = frozenset((172, 181, 211, 121, 88, 283, 138, 146, 137, 1266, 133
 # Of these the host's world brings its own (gamehooks._send_panels): the own game
 # stood still during the round, what it says about them is from before.
 HOST_PANEL_OPS = frozenset((172, 121, 88, 133, 99, 137, 138, 1266, 283))
-OBJECT_CREATE, OBJECT_DELETE = 41, 1       # DistributorOps operation types
+OBJECT_CREATE, OBJECT_DELETE = pbwire.OBJECT_CREATE, pbwire.OBJECT_DELETE
 OP_RESET = 80                # of an object; every move in a buy mode ends with one
 STOCK_PART = 1024 * 1024     # so much saved data in one "stock" message (a frame holds 8 MB)
 MAX_STOCK_DATA = 48 * 1024   # saved data (base64) of one object a player may send; a command holds 64 kB
@@ -99,6 +100,7 @@ class Runtime(object):
         self._mod_state_hold = None  # link is up, Session not seen yet: no ModState before this time
         self.loader = native.Loader()   # None once tried, or a world was loaded in another way
         self.loading = None          # what came of it (ModState.loading)
+        self.compare = None          # testchannel: the comparison with the players a test tool waits for
         self.role = proto.ROLE_IDLE
         self.session = None
         self.link_up = False
@@ -207,6 +209,8 @@ class Runtime(object):
         ctl = self.controller()
         if ctl is not None:
             ctl.tick()
+        if self.compare is not None:
+            testchannel.tick(self)
         if ctl is not None and self.clock() >= self._status_due:
             self._status_due = self.clock() + STATUS_INTERVAL
             log.info("State: " + " | ".join(lang.english(line).strip() for line in self.status_lines()[2:-1]))
@@ -345,6 +349,8 @@ class Runtime(object):
             self._peer_event(change, peer)
         elif kind == proto.KIND_NOTICE:
             self.notify(lang.Received(proto.parse_notice(payload)))
+        elif kind == proto.KIND_TEST:
+            testchannel.on_request(self, payload)
         # unknown kinds are skipped
 
     def _handle_game(self, peer, channel, data):
@@ -1042,6 +1048,8 @@ class HostCtl(object):
             self.rt.send_control(peer_id, "pong", id=message.get("id"))
         elif kind == "pong":
             self.rt.on_pong(peer_id, message)
+        elif kind == "seen":
+            testchannel.on_seen(self.rt, peer, message)
 
     def _renew(self, obj_ids, peer_id, name):
         """Objects somebody else moved during a buy mode: whoever held one there does not see it any more."""
@@ -2061,6 +2069,8 @@ class ClientCtl(object):
         self.drag_until = -1.0         # until then the answers to dragging are logged
         self.borrowed = set()          # objects lent to the own world while they are dragged
         self.lent = set()              # copies of objects only the host's world made (for the buy mode)
+        self.shown = None              # testchannel.Shown while the developer switch is on: what the client was given
+        self.look = None               # number of the host's comparison this player still has to answer
         self.lend_inbox = []           # "lend" and "stock" messages waiting for the own world
         self.stocking = False          # the household inventory is being made like the host's
         self.drag_from = {}            # object -> its place in the own world when it was picked up
@@ -2205,21 +2215,29 @@ class ClientCtl(object):
         self._send_held("shown before the host's world")
         began = self.rt.clock()
         count = 0
-        inject = self.rt.hooks.inject
         while self.inbox:
             msg_id, data = self.inbox.popleft()
             self.inbox_bytes -= len(data)
-            try:
-                if inject(msg_id, data):
-                    self.rt.stats["injected"] += 1
-                    count += 1
-                else:
-                    self.rt.stats["inject_failed"] += 1
-            except Exception:
-                self.rt.stats["inject_failed"] += 1
-                log.exception("Player: playing in message %d failed" % msg_id)
+            count += self._play(msg_id, data)
         log.info("Player: host's world played in (%d messages in %d ms)" % (
             count, int((self.rt.clock() - began) * 1000)))
+
+    def _play(self, msg_id, data):
+        """One message of the host into the own client -> whether it took it."""
+        if self.shown is not None and msg_id == self.rt.hooks.ids().view_update:
+            self.shown.note(data)
+        try:
+            if self.rt.hooks.inject(msg_id, data):
+                self.rt.stats["injected"] += 1
+                return True
+            self.rt.stats["inject_failed"] += 1
+            if self.rt.throttle.ok("inject"):
+                log.warn("Player: message %d was not taken by the local client" % msg_id)
+        except Exception:
+            self.rt.stats["inject_failed"] += 1
+            if self.rt.throttle.ok("inject_exc"):
+                log.exception("Player: playing in message %d failed" % msg_id)
+        return False
 
     def _held_ops(self, held):
         types = collections.Counter()
@@ -2252,8 +2270,16 @@ class ClientCtl(object):
     def _announce(self):
         save = self.rt.hooks.save_info()
         self.rt.send_control(proto.HOST_PEER, "hello", save=save, req=False, version=self.rt.version)
+        view = self.rt.hooks.world_snapshot()
+        if self.shown is None and self.rt.session.test_channel:
+            # From here on the client shows what the host sends: only now the own world is what the client shows.
+            # (Announcing again in a running round, for a host that loaded anew, keeps the table.)
+            try:
+                self.shown = testchannel.Shown(self.rt.hooks, view)
+            except Exception:
+                log.exception("Player: test channel: no table of what the client shows")
         self.rt.send_control(proto.HOST_PEER, "ready", save=save, epoch=self.epoch(), ran=bool(self.rt.world_ran),
-                             view=self.rt.hooks.world_snapshot())
+                             view=view)
 
     def epoch(self):
         return "%s-%d" % (self._nonce, self.activations)
@@ -2266,6 +2292,7 @@ class ClientCtl(object):
         self._send_held("sent after all, it goes on locally", HOST_PANEL_OPS if self.loading is None else None)
         self._set_loading(None)
         self._forget_stream()
+        self.shown = None
         self._borrow(())
         if self.pause is not None:
             self.rt.hooks.pause_remove(self.pause)
@@ -2506,12 +2533,18 @@ class ClientCtl(object):
             if found:
                 log.info("Player: answer to the drag: %s (168 start, 169 end, 170 cancel)" % found)
 
+    def _destroy_local(self, obj_ids):
+        gone = self.rt.hooks.destroy_local(obj_ids)     # the client is told too, past _play
+        if self.shown is not None:
+            self.shown.gone(gone)
+        return gone
+
     def _lend(self, things, gone):
         """Copies of what only the host's world has, so that the own buy mode can move and sell it (SEEN IN THE
         GAME, 16.12.: without one it puts the object back without a word). They never reach the screen."""
         removed = []
         try:
-            removed = self.rt.hooks.destroy_local([int(i) for i in gone])
+            removed = self._destroy_local([int(i) for i in gone])
         except Exception:
             log.exception("Player: objects the host removed stay here")
         self.lent.difference_update(int(i) for i in gone)
@@ -2627,7 +2660,7 @@ class ClientCtl(object):
         if sent[1] == wire.BUY_COMMAND and message.get("result") != wire.DONE:
             self.buy_own.clear()                # no answer comes
             # The host did none of it: what this game made for it goes again (nobody saw it, the output is muted).
-            gone = self.rt.hooks.destroy_local(made)
+            gone = self._destroy_local(made)
             log.warn("Player: buy mode refused by the host (%s), removed here: %s" % (message.get("result"), gone))
             self.rt.notify("That does not work: %s",
                            lang.Received(str(message.get("result", "")).replace(wire.REFUSED, "")))
@@ -2715,6 +2748,8 @@ class ClientCtl(object):
             self.rt.notify(lang.Received(message.get("text", "")))
         elif kind == "saving":
             self.host_saving = True
+        elif kind == "look":
+            self.look = message.get("id")
         elif kind == "ping":
             self.rt.send_control(proto.HOST_PEER, "pong", id=message.get("id"))
         elif kind == "pong":
@@ -2771,6 +2806,10 @@ class ClientCtl(object):
                 self._send_buy()
             else:
                 self.buy_steps, self.buy_reset = [], set()
+        if self.look is not None and not self.inbox and self.loading is None:
+            # Only once all that came before the question is played in: else what just moved would differ.
+            self.rt.send_control(proto.HOST_PEER, "seen", id=self.look, **testchannel.seen(self.rt))
+            self.look = None
         if not self.inbox:
             return
         if not self.active:
@@ -2779,7 +2818,6 @@ class ClientCtl(object):
         if self.loading == LOAD_WAITING:
             return      # played in at once when the sims hit their marks (copy_apply)
         deadline = self.rt.budget_clock() + INJECT_BUDGET
-        inject = self.rt.hooks.inject
         for count in range(INJECT_MAX):
             if not self.inbox:
                 break
@@ -2790,17 +2828,7 @@ class ClientCtl(object):
             self._note_drag(msg_id, data)
             if self.in_buy and msg_id == self.rt.hooks.ids().view_update:
                 self._note_moved(data)
-            try:
-                if inject(msg_id, data):
-                    self.rt.stats["injected"] += 1
-                else:
-                    self.rt.stats["inject_failed"] += 1
-                    if self.rt.throttle.ok("inject"):
-                        log.warn("Player: message %d was not taken by the local client" % msg_id)
-            except Exception:
-                self.rt.stats["inject_failed"] += 1
-                if self.rt.throttle.ok("inject_exc"):
-                    log.exception("Player: playing in message %d failed" % msg_id)
+            self._play(msg_id, data)
             if count % 16 == 15 and self.rt.budget_clock() > deadline:
                 break
         now = self.rt.clock()
