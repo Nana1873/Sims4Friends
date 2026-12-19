@@ -1255,11 +1255,14 @@ def resend_interface():
     restored from the save can never be removed by a later message of the
     host. send_interactions_removeall_msg(sim, immediate) only sends;
     UIManager.refresh_ui_data() sends the list as it is. Client.on_add calls
-    send_selectable_sims_update() the same way."""
+    send_selectable_sims_update() the same way. A Sim at work is hidden, not
+    gone: get_sim_instance() finds it only with allow_hidden_flags, and
+    hiding leaves visible_to_client alone, so its messages are sent."""
     from interactions import interaction_messages
+    from objects import ALL_HIDDEN_REASONS
     client = local_client()
     for sim_info in client.selectable_sims:
-        sim = sim_info.get_sim_instance()
+        sim = sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS)
         if sim is not None:
             interaction_messages.send_interactions_removeall_msg(sim, immediate=True)
             sim.ui_manager.refresh_ui_data()

@@ -103,13 +103,14 @@ class SimInfo(object):
         self.first_name = first
         self.last_name = last
         self.here = True
+        self.hidden = False      # at work: there, but found only when hidden Sims are asked for
         self.ui_manager = types.SimpleNamespace(refresh_ui_data=lambda: None)     # see interface()
 
     def is_instanced(self):
         return self.here
 
-    def get_sim_instance(self):
-        return self if self.here else None
+    def get_sim_instance(self, allow_hidden_flags=0):
+        return self if self.here and (allow_hidden_flags or not self.hidden) else None
 
     def ref(self):
         return weakref.ref(self)
@@ -424,6 +425,7 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         thing.definition.id, thing.state_index, thing.loc_type = definition_id, obj_state, loc_type
         return thing
     objects = types.ModuleType("objects")
+    objects.ALL_HIDDEN_REASONS = 7
     objects.__path__ = []
     objects.system = types.ModuleType("objects.system")
     objects.system.create_object = create_object

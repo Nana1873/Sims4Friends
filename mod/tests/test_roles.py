@@ -561,6 +561,7 @@ class HostTest(HostCase):
         fake = self.fake
         self.become_host(ready=(2,))
         fake.client.selectable_sims[3].here = False
+        fake.client.selectable_sims[2].hidden = True              # at work: its queue is emptied all the same
         bar = view_update([entry(4, 1, [op(120, b"sel")])])
         fake.interface(bar)
         self.link.take()

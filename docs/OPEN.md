@@ -46,6 +46,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Launcher: “Fix all” with the firewall | ❓ | ✅ | Dec 17: works, but too easy to overlook; since then a note at the top of the page, not seen by players yet |
 | Launcher: packs synced, whose are missing is in the log (6) | ❓ | ✅ | Dec 18: the host with five packs more than the player |
 | Launcher: joining a host with another version loads its release from GitHub | ✅ | ❓ | with a test server instead of GitHub; the released 0.6.3 gets a clear refusal from a new host |
+| Weather, temperature, seasons, moon | ❓ | ❓ | nothing of its own: changes travel in the stream (Dec 18: the player got every one). Never looked at; after joining or a travel the player shows its own game's weather until the host's next change (once 4 minutes) |
 | Launcher: choosing folders | ❓ | ❓ | |
 | Windows 10 | ❓ | ✅ | a player with the LTSC edition |
 | Linux | ❓ | ❓ | |
@@ -62,14 +63,17 @@ In this order. After a test also change the table above, and the short list for 
   host's game then sends the HOST player there (`sims.modify_gender_in_cas` as the host's own command): the game
   saves, leaves the world, the round is over. `rules.CAS_NAMES` only catches the command a player sends. To do: do not
   run such an own command when the interaction came from a player, or keep the interaction out of his menu.
-- **Queue entries stay at a player**, two causes:
+- **Queue entries stay at a player.** Two sightings, one mended:
   - After a joke told to his Sim while it did something else, “listen to joke” stayed until the next travel. Host and
-    player recorded the same: an ADD for his Sim (already running, placed after another entry) and its REMOVE eight
-    seconds later; the same id was added and removed for the teller's Sim. His client kept it. Next: play his
-    recording into the game as player (`replay_host.py`) and see whether it stays.
-  - A Sim showed “at work” at the player while it stood at home at the host, long after the shift's end. The host
-    never sent that entry: the player's own game, loaded from the save and halted, put it there. Idea, not checked:
-    empty the queues at a player when a world is ready.
+    player recorded the same messages, and played into the game as player they leave nothing behind (Dec 19: the
+    entry goes when its REMOVE comes). The player had clicked: he cancelled his Sim's own entry of the conversation,
+    and five seconds later an entry with the id of the TELLER's interaction, removed 13 s before.
+  - A Sim of the household that was at work when the players arrived kept “at work” at the player after it had
+    come home: the host emptied the queues only of Sims that are not hidden. Mended (Dec 19): hidden Sims too. With
+    simulated players all six queues of the round's save are emptied (in the round three of five); a Sim at work at
+    that moment and what a real player then sees are not tried.
+  - For a replay take the PLAYER's recording: only it holds what the host sent to that player alone, such as this
+    emptying. Replays with the host's file (Dec 19) therefore showed entries of the own game that prove nothing.
 - **A Sim made during the round is invisible at the player** (seen once: a burglar; the alarm reacted). Unsettled.
   The player got the same operations for it as the host sent. Its id is one made in this session, those of the
   visible passers-by are from the save. To look up first: how a client comes to draw a Sim it has no save data for.
