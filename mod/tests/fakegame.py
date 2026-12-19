@@ -114,6 +114,9 @@ class SimInfo(object):
     def find_continuation_by_id(self, number):
         return None
 
+    def get_create_op(self):
+        return op(43, b"sim %d" % self.sim_id)         # SIM_INFO_CREATE
+
     @property
     def _hidden_flags(self):
         return 1 if self.hidden else 0
@@ -612,6 +615,12 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         def get(self, sim_id):
             return fake.sim_infos.get(sim_id)
 
+        def keys(self):
+            return fake.sim_infos.keys()
+
+        def get_all_for_distribution(self):
+            return fake.sim_infos.values()
+
         def instanced_sims_gen(self, allow_hidden_flags=0):
             return (sim for sim in fake.client.selectable_sims if sim.here and (allow_hidden_flags or not sim.hidden))
 
@@ -803,11 +812,16 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     system = types.ModuleType("distributor.system")
     distributor.system = system
 
+    class Journal(list):
+        """ViewUpdate entries (bytes), sent by process()."""
+        def add(self, obj, operation, ignore_deferral=False):
+            self.append(entry(3, obj.id, [operation]))
+
     class Distributor(object):
         def __init__(self):
             self.client = fake.client
             self.events = []
-            self.journal = []         # ViewUpdate entries (bytes), sent by process()
+            self.journal = Journal()
 
         @classmethod
         def instance(cls):
@@ -829,7 +843,7 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         def process(self):
             self.process_events()
             if self.journal:
-                update, self.journal = view_update(self.journal), []
+                update, self.journal = view_update(self.journal), Journal()
                 sys.modules["omega"].send(self.client.id, 11, update)
     system.Distributor = Distributor
     fake.distributor = Distributor()

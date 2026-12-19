@@ -126,7 +126,7 @@ bash tools/gametest/channel_test.sh
 - `python -B tools/gametest/lookback.py <recording> [--log <mod log>] [--from HH:MM:SS] [--to HH:MM:SS] [--moves]
   [id ...]`: what the host's stream said and when. A host with the switch on records by itself from the first ready
   player on (`sims4friends_record-*.bin` in the mod folder, readable while the game runs), a player what is played
-  into its client. With the ids from a line of
+  into its client and the commands its own game sent (“own command: …”). With the ids from a line of
   the watch it lists everything the players were sent about those objects; `--log` adds the host's lines about
   commands, to see from whom a change came.
 - `bash tools/gametest/clock_test.sh`: the host alone pauses with the P key and goes on; the test channel has to say

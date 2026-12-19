@@ -5,7 +5,8 @@
 # With ids: everything about these objects, also the operations nobody reads yet (as "op <number>").
 # --log: the host's lines about commands and buy modes of the players and its own, in between, to see from whom a
 # change came; with ids only the lines that name one of them.
-# What the host sent to one player alone is marked "(to player <number> alone)".
+# What the host sent to one player alone is marked "(to player <number> alone)". A player's recording also has the
+# commands its own game sent ("own command: ..."), without the routine ones of the mouse.
 # Times are the host PC's clock, as in its log and in the lines of "testchannel.py watch".
 import datetime, re, sys
 sys.dont_write_bytecode = True
@@ -26,6 +27,9 @@ def lines(recording, ids, moves):
             if msg_id == gamehooks.ids().view_update:
                 for text in update(data, ids, moves):
                     yield when, text if player is None else "%s (to player %d alone)" % (text, player)
+    for millis, text in recording.commands:
+        if not ids or any(str(i) in text for i in ids):
+            yield started + datetime.timedelta(milliseconds=millis), "own command: %s" % text
 
 
 def update(data, ids, moves):
@@ -76,7 +80,8 @@ if __name__ == "__main__":
     recording = record.read(args[0])
     found = list(lines(recording, ids, "--moves" in options))
     first = datetime.datetime.strptime(recording.meta["started"], "%Y-%m-%d %H:%M:%S")
-    last = first + datetime.timedelta(milliseconds=recording.batches[-1][0] if recording.batches else 0)
+    last = first + datetime.timedelta(milliseconds=max(
+        [0] + [item[0] for item in recording.batches[-1:] + recording.commands[-1:]]))
     since = clock(options["--from"], first.date()) if "--from" in options else first
     until = clock(options["--to"], first.date()) if "--to" in options else last + datetime.timedelta(seconds=1)
     if "--log" in options:

@@ -243,7 +243,9 @@ outfits, the old money. So behind its loading screen it gets a complete copy of 
    sends `ready` with the ids of all visible objects (`view["object_ids"]`) and waits (`copy_wait`, at most `COPY_WAIT`
    = 120 s). Its own game is muted during this time except for `EARLY_PASS_OPS` (heartbeat, time, camera), otherwise the
    loading screen never goes away.
-2. The host sends to it only (`only_for`, `gamehooks.copy_world`): deletion of all reported objects, all of the host's
+2. The host sends to it only (`only_for`): first, on every “ready”, the data of the Sims its game does not know
+   (`sim_ids` of the view, `gamehooks.lend_sim_infos`: Sims made in the round are in no player's save and would not
+   be drawn); then (`gamehooks.copy_world`): deletion of all reported objects, all of the host's
    objects anew (order as when a client connects), outfits of all Sims, the panels of the household (`_send_panels`:
    the player's own game stood still during the round and does not know what changed), money; then `copied` with the
    number of the last packet. If the host is not there yet, it asks later with `hello req`, and the player reports again.
@@ -344,7 +346,7 @@ and pictures.
 - **Watching** is the tool asking `get compare` again and again (`testchannel.py … watch`); the mod knows nothing of
   it. **Looking back** is the recording of `sims4friends.record`: a host with the switch on starts it by itself when
   the first player is ready (what all get and, marked with the player, what one gets alone), a player records what
-  is played into its client, and `tools/gametest/lookback.py`
+  is played into its client and the commands its own game sent, and `tools/gametest/lookback.py`
   reads both with the reader of the player's table (`testchannel.changes`). State and comparison at a host also say
   whether the clock runs and which questions of the game are open.
 - **Comparing** (`get compare`, at the host): the host asks every ready player through the control messages `look` and

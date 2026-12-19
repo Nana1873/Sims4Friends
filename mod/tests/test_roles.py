@@ -2458,6 +2458,21 @@ class LagLogTest(HostCase):
         self.assertEqual(self.logged("world sent"), [
             "Host: world sent to Ben in 0 ms: 3 objects removed, 3 created, money"])
 
+    def test_a_player_gets_the_data_of_sims_its_game_does_not_know(self):
+        self.fake.sim_infos[440] = fakegame.SimInfo(440, "Burglar")     # made in the round, in no player's save
+        self.become_host(ready=(1,))
+        self.link.take()
+        self.fake.sent[:] = []
+        save = {"guid": 1234, "slot_id": 1, "slot_name": "Slot_00000001", "zone": 77}
+        known = sorted(sim_id for sim_id in self.fake.sim_infos if sim_id != 440)
+        self.link.control(1, "ready", save=save, epoch="p1-2", ran=False, view={"sim_ids": known})
+        self.fake.tick()
+        got = b"".join(data for _seq, records in self.batches(1) for _msg_id, data in records)
+        self.assertIn(b"sim 440", got)                                               # Ben gets the burglar ...
+        self.assertNotIn(b"sim %d" % known[0], got)                                  # ... not whom his game knows,
+        self.assertNotIn(b"sim 440", b"".join(d for _s, _m, d in self.fake.sent))    # and the host's game nothing
+        self.assertEqual(self.logged("does not know"), ["Host: Ben gets the data of 1 Sims its game does not know"])
+
     def test_a_player_without_a_list_gets_no_copy(self):
         self.become_host(ready=(1,))
         self.travel(78, 101)

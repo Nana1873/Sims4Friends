@@ -85,9 +85,16 @@ In this order. After a test also change the table above, and the short list for 
     that moment and what a real player then sees are not tried.
   - For a replay take the PLAYER's recording: only it holds what the host sent to that player alone, such as this
     emptying. Replays with the host's file (Dec 19) therefore showed entries of the own game that prove nothing.
-- **A Sim made during the round is invisible at the player** (seen once: a burglar; the alarm reacted). Unsettled.
-  The player got the same operations for it as the host sent. Its id is one made in this session, those of the
-  visible passers-by are from the save. To look up first: how a client comes to draw a Sim it has no save data for.
+- **A Sim made during the round is invisible at the player after a travel** (a burglar on Dec 18). Cause found on
+  Dec 19 with the player's recordings played into the game as player: the Sim's data went out once, when it was
+  made, two worlds earlier; the player's game loads each world from its own save, which has no such Sim. Without
+  the data the Sim is not drawn, with it given again it is. Mend built: a player lists the Sims its
+  game knows with “ready”, the host gives it the data of the others (`lend_sim_infos`). Ran in the game in
+  two halves: at a host with a simulated player and a Sim made by `sims.spawnsimple` the create operation went to
+  that player alone; a game as player given the burglar's recorded create operation alone drew him. Not run:
+  both halves together, with real players.
+- `get sims` said `in_save` true for a Sim made seconds before by a cheat: the fact is wrong or means something
+  else (`get_sim_proto_buff`); do not rely on it.
 - **“Plan an event” opens at everybody.** The message that opens the planner is not recognised as a window; probably
   a `UI_UPDATE` with a situation context (no message of its own, no rare operation in that second).
 - **Needs come about a minute late after a travel.** The player's Sim got its panels on arrival, but operation 96
@@ -141,6 +148,10 @@ In this order. After a test also change the table above, and the short list for 
      although both see the same (held side by side on Dec 18). The copy of the host's world brings inventories
      another way than the player's table reads. The watch now takes a new starting point in every world, so they
      no longer show as new differences; the table is still wrong there.
+   - A player's recording also keeps the commands its own game sent (`own command: …` in `lookback.py`), for
+     replays that need its clicks. Unit test only.
+   - Later, by the channel alone and with simulated players: fire, death, abduction, birth and other Sims made by
+     an event (cheats through `do command`), each compared and looked at.
    - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one
      player gets alone (`replay_host.py --player`), queues in the comparison (nine comparisons in 75 seconds of
      Sims acting by themselves, no false alarm). `… listen` too (commands and messages with their receiver; routine commands are left out since). `get hooks`

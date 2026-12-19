@@ -14,11 +14,14 @@ per recording (one loaded world); older recordings stay:
                    [one channel-1 stream batch exactly as wire.encode_batch builds it;
                     its seq counts the recorded batches from 0]
     kind 3  ONE    [u32 LE milliseconds][u8 player][one stream batch, seq 0]
+    kind 4  OWN    [u32 LE milliseconds][UTF-8 text of a command]
 
 A BATCH holds what the host sent to every player in that moment (the shared
 stream), a ONE what it sent to that player alone (a reply, a window, the
 queues and bars of a player who got ready), in the order of sending. A
-player's own recording has only BATCHes: all that was played into its client.
+player's own recording has BATCHes, all that was played into its client, and
+OWNs: the commands its game sent to the host (a click, a choice; the routine
+ones left out), which no stream brings back.
 Every record is written with one write() and flushed: if the game crashes in the
 middle of one, the reader returns everything before it and reports the
 truncated tail instead of failing.
@@ -38,6 +41,7 @@ FORMAT = 1
 KIND_META = 1
 KIND_BATCH = 2
 KIND_ONE = 3
+KIND_OWN = 4
 MAX_BYTES = 512 * 1024 * 1024     # recording stops by itself beyond this
 
 
@@ -76,22 +80,32 @@ class Recorder(object):
         """records: [(msg_id, data)] in send order; player: the one player
         they went to, None for all. False once recording has failed or
         reached max_bytes (the caller then stops it)."""
+        def frames():
+            for group in wire.split_batches(records):
+                if player is None:
+                    yield KIND_BATCH, wire.encode_batch(self.batches, group)
+                else:
+                    yield KIND_ONE, bytes(bytearray([player])) + wire.encode_batch(0, group)
+                self.batches += player is None
+                self.messages += len(group)
+        return self._keep(frames())
+
+    def write_command(self, text):
+        """A command the player's own game sent. Returns like write_batch."""
+        return self._keep([(KIND_OWN, text.encode("utf-8"))])
+
+    def _keep(self, frames):
+        """Writes (kind, payload) frames with the time of now in front."""
         if self._handle is None:
             return False
         millis = struct.pack("<I", int((self.clock() - self.started) * 1000) & 0xFFFFFFFF)
         try:
-            for group in wire.split_batches(records):
-                if player is None:
-                    frame = proto.encode_frame(KIND_BATCH, millis + wire.encode_batch(self.batches, group))
-                else:
-                    frame = proto.encode_frame(
-                        KIND_ONE, millis + bytes(bytearray([player])) + wire.encode_batch(0, group))
+            for kind, payload in frames:
+                frame = proto.encode_frame(kind, millis + payload)
                 if self.size + len(frame) > self.max_bytes:
                     self.error = lang.wire("size of %d MB reached") % (self.max_bytes // (1024 * 1024))
                     return False
                 self._write(frame)
-                self.batches += player is None
-                self.messages += len(group)
             return True
         except Exception as exc:
             self.error = str(exc) or type(exc).__name__
@@ -109,9 +123,11 @@ class Recorder(object):
 
 class Recording(object):
     """A recording read back. batches: [(millis, seq, [(msg_id, data), ...])];
-    alone: [(millis, player, [(msg_id, data), ...])], what went to one player."""
+    alone: [(millis, player, [(msg_id, data), ...])], what went to one player;
+    commands: [(millis, text)], what a player's own game sent."""
 
-    def __init__(self, meta, batches, truncated, alone=()):
+    def __init__(self, meta, batches, truncated, alone=(), commands=()):
+        self.commands = list(commands)
         self.meta = meta
         self.batches = batches
         self.truncated = truncated
@@ -131,8 +147,10 @@ def read(path, player=None):
     if not frames or frames[0][0] != KIND_META:
         raise RecordError("recording without a header: %s" % path)
     meta = proto.parse_json(frames[0][1], "recording")
-    batches, alone = [], []
+    batches, alone, commands = [], [], []
     for kind, payload in frames[1:]:
+        if kind == KIND_OWN and len(payload) >= 4:
+            commands.append((struct.unpack_from("<I", payload, 0)[0], payload[4:].decode("utf-8", "replace")))
         if kind not in (KIND_BATCH, KIND_ONE):
             continue      # unknown kinds of a newer format are skipped
         head = 4 if kind == KIND_BATCH else 5
@@ -148,7 +166,7 @@ def read(path, player=None):
             alone.append((millis, bytearray(payload)[4], records))
         if kind == KIND_BATCH or alone[-1][1] == player:
             batches.append((millis, seq, records))
-    return Recording(meta, batches, truncated, alone)
+    return Recording(meta, batches, truncated, alone, commands)
 
 
 def _frames(data, pos):

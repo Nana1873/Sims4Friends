@@ -1141,6 +1141,7 @@ class HostCtl(object):
                                                    peer.identity.sim_id,
                                                    ", state not in step" if dirty else ""))
         self._resend_interface(peer)
+        self._lend_sims(peer, message.get("view"))
         if travelled:
             self._copy(peer, message.get("view"))
         self._compare_stock(peer, message.get("view"))
@@ -1229,6 +1230,20 @@ class HostCtl(object):
                 log.info("Host: %s gets %d objects only the host has, for the buy mode" % (peer.name, len(things)))
             except Exception:
                 log.exception("Host: objects for the buy mode of %s not described" % peer.name)
+
+    def _lend_sims(self, peer, view):
+        """A player's game knows the Sims of the save it loaded, not those made in the round since:
+        it gets their data, before anything creates their bodies."""
+        theirs = view.get("sim_ids") if isinstance(view, dict) else None
+        if not theirs:
+            return
+        try:
+            with self._only_to(peer.id, "sims"):
+                made = self.rt.hooks.lend_sim_infos([int(i) for i in theirs])
+            if made:
+                log.info("Host: %s gets the data of %d Sims its game does not know" % (peer.name, made))
+        except Exception:
+            log.exception("Host: data of Sims for %s could not be sent" % peer.name)
 
     def _forget_gone(self, peer, args):
         """A player cancels a queue entry its Sim has no more: its game shows one the host cannot
@@ -2716,6 +2731,8 @@ class ClientCtl(object):
             self.drag_until = self.rt.clock() + 15.0
             text += " (known locally: %s)" % ("yes" if self._knows(obj_id) else "no")
         log_command(self.rt, "Player: sent", name, text, joined=True)
+        if self.rt.recorder is not None and not name.startswith(ROUTINE_PREFIXES):
+            self.rt.recorder.write_command(text)
         try:
             payload = wire.encode_command(self.cmd_seq, name, args)
         except wire.WireError:

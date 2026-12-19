@@ -2229,6 +2229,10 @@ def world_snapshot():
     except Exception:
         pass
     try:
+        out["sim_ids"] = sorted(int(sim_id) for sim_id in services.sim_info_manager().keys())
+    except Exception:
+        pass
+    try:
         out["stock_ids"] = stock_ids()
     except Exception:
         pass
@@ -2395,6 +2399,43 @@ def renew_objects(obj_ids):
             wanted += [one for one in group if one not in wanted]
     _show_anew([obj.id for obj in wanted], wanted)
     return len(wanted)
+
+
+def lend_sim_infos(theirs):
+    """Host role: gives a player the data of the Sims its game does not know
+    (`theirs`: the ids it knows), for the caller to route to that player
+    alone. -> how many.
+    SEEN IN THE GAME (19.12., a player's recording of real players played
+    into the game as player): a Sim made during the round, here a burglar,
+    gets its SIM_INFO_CREATE once, when it is made. A player's game that loads
+    a world afterwards (a travel) has no data of it, and its client then draws
+    nothing for the Sim's body while everybody reacts to it; with the data
+    given before the body is made it draws the Sim.
+    VERIFIED: Distributor._add_ops_for_client_connect sends
+    get_create_op() of all that Client.get_objects_in_view_gen yields, which
+    is get_all_for_distribution() of every manager, the Sim infos' too.
+    SEEN IN THE GAME (19.12., host with a simulated player, a Sim made by
+    sims.spawnsimple): the operation reaches that player alone, 7.8 kB
+    where the one at the Sim's making had 4.5 kB.
+    The create operation alone is enough: a game as player given only the
+    burglar's recorded one (4.7 kB, without the face, genes and physique
+    that followed at his making) drew him."""
+    import distributor.system
+    import services
+    journal = distributor.system.Distributor.instance().journal
+    known, made = set(theirs), 0
+    for sim_info in list(services.sim_info_manager().get_all_for_distribution()):
+        if sim_info.sim_id in known:
+            continue
+        try:
+            op = sim_info.get_create_op()
+            if op is not None:
+                journal.add(sim_info, op)
+                made += 1
+        except Exception:
+            if _throttle.ok("lend_sim"):
+                log.exception("Data of Sim %s cannot be sent" % getattr(sim_info, "sim_id", "?"))
+    return made
 
 
 def copy_world(theirs):

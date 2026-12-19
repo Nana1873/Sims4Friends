@@ -6,7 +6,7 @@ import base64,sys,os,time,struct,select,socket,threading,types; sys.path.insert(
 import replay_host as rh
 from sims4friends_mod import photos, proto, wire, pbwire as p, gamehooks, testchannel
 port,token=proto.read_mod_config(sys.argv[1]); log=rh.Log(sys.argv[2],echo=False); CMD=sys.argv[3]; open(CMD,"w").close()
-TABLES="tables" in sys.argv[4:]; tables={}; deaf=set(); silent=set(); tool=[None,None]; answers={}; nask=[0]
+TABLES="tables" in sys.argv[4:]; tables={}; deaf=set(); silent=set(); tool=[None,None]; answers={}; nask=[0]; known_sims={}
 ids=gamehooks.ids(); watch=set(); seqs={1:0,2:0}; save={}
 def tree(d,depth=0):
     out=[]
@@ -104,6 +104,7 @@ while pump():
         if TABLES:   # a player with the same save: its own world is the host's of this moment
             view=dict((k,v) for k,v in ask(get="state").items() if k not in ("id","role","world","zone")); things=ask(get="objects").get("objects",[])
             hooks=types.SimpleNamespace(queues=lambda:{},objects_shown=lambda ids=view.pop("shown",()):ids,lend_things=lambda ids,things=things:[[t[0],t[1],0,[None,t[2]]] for t in things])
+            if "sim_ids" in view: view["sim_ids"]=known_sims.setdefault(q,view["sim_ids"])   # its game loaded the save once
             tables[q]=testchannel.Shown(hooks,view); deaf.discard(q); log("   %d table: %d objects, %d with a place, money %s"%(q,len(tables[q].places),len(things),view.get("money")))
         ctl(q,"hello",save=sv,req=False,version="x"); ctl(q,"ready",save=sv,epoch="e%d-%d"%(q,epochs[q]),ran=False,view=dict(view,**({"stock_ids":stock_ids[q]} if q in stock_ids else {}))); log("-> %d ready (zone %s)"%(q,sv.get("zone")))
     if time.time()-last>5: last=time.time(); log('# %d kB, %d packets, %d pings'%(nbytes/1024,nframes,nping)); nping=nbytes=nframes=0

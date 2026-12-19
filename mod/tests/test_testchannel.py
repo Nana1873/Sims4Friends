@@ -285,6 +285,9 @@ class ShownTest(ChannelCase):
             self.become_client()
             path = self.rt.recorder.path
             self.stream(created(777, 443087, 2.0, 0.0, 3.0))
+            self.fake.execute("interactions.choices", "55")             # the player's own clicks are kept too,
+            self.fake.execute("interactions.has_choices", "55")         # the routine ones of the mouse are not
+            self.assertEqual([text for _millis, text in record.read(path).commands], ["interactions.choices 55"])
             self.link.inbound.put(("down", "launcher gone"))            # the launcher is gone for a moment
             self.fake.tick()
             self.assertEqual(self.rt.role, proto.ROLE_IDLE)
