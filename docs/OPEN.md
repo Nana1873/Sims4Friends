@@ -153,8 +153,10 @@ In this order. After a test also change the table above, and the short list for 
    - A player's recording also keeps the commands its own game sent (`own command: …` in `lookback.py`), for
      replays that need its clicks. Unit test only.
    - Windows nobody sorted yet: `tools/gametest/messages.py` lists the game's messages that sound like a window or
-     an answer and go to everybody, 16 at the moment (family tree, the sign of a festival, the answer to the
-     family recipes' picker, the moon's tooltip and others). To look at one by one, in the scripts and the game.
+     an answer and go to everybody, 13 at the moment (the moon's tooltip, the notebook's notice, a headline and
+     others). To look at one by one, in the scripts and the game. The family tree's content, the info sign of a
+     festival or scholarship and the answer of the family recipes' picker are windows since Dec 19, from the
+     scripts only; a festival's sign names the host's active Sim when no command asked for it.
    - Later, by the channel alone and with simulated players: fire, death, abduction, birth and other Sims made by
      an event (cheats through `do command`), each compared and looked at.
    - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one

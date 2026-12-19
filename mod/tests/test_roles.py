@@ -1745,10 +1745,15 @@ class WindowTest(HostCase):
         return VIEW, view_update([entry(3, self.sim[player], [op(16, b"") + pbwire.varint_field(3, 207)])])
 
     def test_the_event_planner_opens_at_the_player_of_the_planning_sim(self):
-        for context in (196, 197, 198, 231):            # MSG_SITUATION_PREPARE and answers to the planner's commands
+        # MSG_SITUATION_PREPARE and answers to the planner's commands, then the answer of the recipes' picker
+        for context in (196, 197, 198, 231, 1228):
             planner = VIEW, view_update([entry(3, self.sim[2], [op(16, b"") + pbwire.varint_field(3, context)])])
             self.fake.game_send(*planner)
             self.assertEqual(self.everybody(), [[], [], [planner], []])
+        for op_type in (238, 320):                      # the family tree's content, an info sign
+            sign = VIEW, view_update([entry(3, self.sim[2], [op(op_type, b"")])])
+            self.fake.game_send(*sign)
+            self.assertEqual(self.everybody(), [[], [], [sign], []])
 
     def test_a_promotion_is_celebrated_at_its_player(self):
         slam = sys.modules["ui.screen_slam"].ScreenSlam()
