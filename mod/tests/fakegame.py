@@ -183,6 +183,10 @@ class Thing(object):
         self.sold = False
         self.things = things
         self.household_owner_id = 0
+        self.on_it = []             # what stands on it
+
+    def children_recursive_gen(self, include_self=False):
+        return iter(self.on_it)
 
     def set_household_owner_id(self, household_id):
         self.household_owner_id = household_id

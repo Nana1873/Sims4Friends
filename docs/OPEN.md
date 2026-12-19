@@ -24,7 +24,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | Somebody quits and does not hold up the others (2) | ✅ | ✅ | |
 | Everybody quits, the host's newest save is shared, all start again (2) | 🟡 | ✅ | photos, furniture and money still there |
 | Buy mode: buy, catalogue, move, rotate, undo, sell, walls, tables (3) | ✅ | ✅ | Dec 17: bought, a tap on a counter, sold, a purchase undone (full money back), one piece put into the household inventory; the player also moved pictures on the wall, a counter, and a sink into it (reported by the host player, rotating not mentioned) |
-| Buy mode: objects only the host knows (3) | 🟡 | 🟡 | Dec 18: a single piece moved and sold; a thing standing on it is lost without its money (see 3) |
+| Buy mode: objects only the host knows (3) | 🟡 | 🟡 | Dec 18: a single piece moved and sold; a thing standing on it was lost (mended; Dec 19 simulated: it goes into the household inventory) |
 | Household inventory, also for whoever was still loading (3) | ✅ | ✅ | Dec 17: a player used it (reported by the host player; the log shows putting in); still loading: only simulated |
 | Household inventory after travelling (3) | 🟡 | ✅ | Dec 18: the same at both after travelling there and back |
 | Undoing a sale: quality and contents come back (3) | 🟡 | ✅ | Dec 18, reported by the host player |
@@ -104,7 +104,6 @@ In this order. After a test also change the table above, and the short list for 
   behind it are. Mended: the copy of the host's world ends with the time and the needs behind it
   (`gamehooks.copy_world`; ran at a host with a simulated player: panels, time, needs, money in one message). The
   two halves together, a real player's bars after a travel, have not run.
-- A thing on furniture only the host knows is lost without its money when a player sells the furniture (3).
 
 1. **Travelling and loading anew** (how it works: `ARCHITECTURE.md`, “Travel”)
    - To look at with real players: outfits from mods.
@@ -117,9 +116,10 @@ In this order. After a test also change the table above, and the short list for 
    - A question the host took over from a player while alone stopped the clock when the players came back (simulated,
      Dec 18). Wanted: it does not. Windows and questions of the host's own did not stop the world in the real round.
 3. **Buy mode** (how it works: `ARCHITECTURE.md`, “Buy mode”)
-   - Objects only the host knows that stand on furniture get no copy at the player. If the player sells the furniture,
-     his window shows the sum with the thing, his game sells the furniture alone, and the host removes the thing with
-     it without its money (real players, Dec 18: 100 instead of 115).
+   - Objects only the host knows that stand on furniture get no copy at the player. If the player sold the furniture,
+     the thing went with it (real players, Dec 18). The game's own buy mode puts such a thing into the household
+     inventory and pays for the furniture alone (seen Dec 19); the host now does the same for a player's sale
+     (ran with a simulated player). A sale undone does not put the thing back onto the furniture.
    - Whether quality and contents come back when something is taken out of the household inventory (only checked with
      a rug and unit tests).
    - Not seen at a player yet: the money going up and down (number, sound). The host's message has the balance and the

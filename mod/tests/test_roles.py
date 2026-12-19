@@ -2106,6 +2106,16 @@ class DragTest(HostCase):
             self.command(1, wire.BUY_COMMAND, wire.encode_buy(steps))
         self.assertEqual((fake.stock, fake.funds), ({}, 1016))
 
+    def test_what_stands_on_sold_furniture_goes_into_the_household_inventory(self):
+        fake = self.fake
+        fake.things[501].on_it = [fake.things[502], fake.things[503]]
+        before = fake.funds
+        # the player's game put away the thing it knows (503) and sold the furniture; it has no copy of 502
+        self.command(1, wire.BUY_COMMAND, wire.encode_buy([["store", 503, ""], ["funds", 72, 6], ["destroy", 501]]))
+        self.assertEqual(fake.funds - before, 72)
+        self.assertEqual(sorted(fake.stock), [502, 503])
+        self.assertNotIn(501, fake.things)
+
     def test_a_sale_that_is_undone_brings_the_object_back_as_it_was(self):
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["funds", 72, 6], ["destroy", 501]]))
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["create", 501, 9501, 0, 1, 0], ["funds", -72, 3]]))

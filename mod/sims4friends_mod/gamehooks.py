@@ -1903,6 +1903,7 @@ def buy_closure(steps):
                     and not bb.object_exists_in_household_inventory(step[1], services.active_household_id()):
                 raise BuyRefused(lang.wire("%s does not exist at the host") % step[1])
         taken = set(step[1] for step in steps if step[0] == "take")
+        leaving = set(step[1] for step in steps if step[0] in ("destroy", "store"))
         done = []
         for step in steps:
             kind = step[0]
@@ -1960,6 +1961,16 @@ def buy_closure(steps):
                 if len(sold) >= MAX_SOLD:
                     sold.clear()
                 sold[obj_id] = _saved_object(obj)
+                # SEEN IN THE GAME (19.12., the game's own buy mode): selling a counter puts the ball on it into the
+                # household inventory first and pays for the counter alone. A player's game does that only with a
+                # thing it has a copy of (lend_things has none of things on furniture); the others went with the
+                # counter (18.12.), so they are put away here. VERIFIED: ClientObjectMixin.children_recursive_gen.
+                for child in list(obj.children_recursive_gen()):
+                    child_id = child.id         # 0 once it is put away
+                    if child_id not in leaving and not getattr(child, "is_sim", False) and \
+                            bb.move_object_to_household_inventory(
+                                child, failure_flags=bb.HouseholdInventoryFlags.FORCE_OWNERSHIP):
+                        done.append("%s from it into the household inventory" % child_id)
                 destroy(zone_id, obj_id)
                 done.append("%s removed" % obj_id)
             elif kind == "store":
