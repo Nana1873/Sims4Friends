@@ -1744,6 +1744,12 @@ class WindowTest(HostCase):
     def slam(self, player):
         return VIEW, view_update([entry(3, self.sim[player], [op(16, b"") + pbwire.varint_field(3, 207)])])
 
+    def test_the_event_planner_opens_at_the_player_of_the_planning_sim(self):
+        for context in (196, 197, 198, 231):            # MSG_SITUATION_PREPARE and answers to the planner's commands
+            planner = VIEW, view_update([entry(3, self.sim[2], [op(16, b"") + pbwire.varint_field(3, context)])])
+            self.fake.game_send(*planner)
+            self.assertEqual(self.everybody(), [[], [], [planner], []])
+
     def test_a_promotion_is_celebrated_at_its_player(self):
         slam = sys.modules["ui.screen_slam"].ScreenSlam()
         for player in range(4):

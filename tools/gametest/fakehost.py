@@ -138,4 +138,5 @@ while pump():
                 args.append("%d,%d,%d,0,0,0,,happy"%(n,photos.TYPE,photos.GROUP))
             cmd(int(w[0]),photos.COMMAND,args); continue
         if w[1].startswith('travel.'): cmd(int(w[0]),w[1],w[2:]); continue
+        if w[1]=="text": cmd(int(w[0]),w[2],w[3:]); continue   # <player> text <command> args: the arguments as text, as a real game sends them
         cmd(int(w[0]),w[1],[int(x) if x.lstrip("-").isdigit() else float(x) if x.replace(".","").replace("-","").isdigit() else x for x in w[2:]])

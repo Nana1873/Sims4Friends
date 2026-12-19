@@ -123,6 +123,9 @@ bash tools/gametest/channel_test.sh
   change. What differs at the first comparison is the starting point; a
   difference counts when two comparisons in a row show it. Who loads or has the switch off is named once, not as a
   difference. Only one tool fits at a launcher: asking something else beside it cuts the watch off, it signs in again.
+- `<Python 3.7> -I -B tools/gametest/messages.py <game folder>`: the game's messages that might be a window and
+  that the mod does not sort (they go to everybody). To run after a game update and when a window opened at
+  everybody; what it prints is still to be looked at.
 - `python -B tools/gametest/lookback.py <recording> [--log <mod log>] [--from HH:MM:SS] [--to HH:MM:SS] [--moves]
   [id ...]`: what the host's stream said and when. A host with the switch on records by itself from the first ready
   player on (`sims4friends_record-*.bin` in the mod folder, readable while the game runs), a player what is played

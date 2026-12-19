@@ -95,8 +95,10 @@ In this order. After a test also change the table above, and the short list for 
   both halves together, with real players.
 - `get sims` said `in_save` true for a Sim made seconds before by a cheat: the fact is wrong or means something
   else (`get_sim_proto_buff`); do not rely on it.
-- **“Plan an event” opens at everybody.** The message that opens the planner is not recognised as a window; probably
-  a `UI_UPDATE` with a situation context (no message of its own, no rare operation in that second).
+- **“Plan an event” opened at everybody.** `MSG_SITUATION_PREPARE` (196, the context of a `UI_UPDATE` on the
+  planning Sim) was no window for the mod. It and the answers to the planner's commands (197–200, 231, 250) are
+  windows now. Ran at a host with a simulated player who started the planner and asked for its lists: all three
+  went to that player alone, no planner on the host's screen. Inviting guests and starting the event: not run.
 - **Needs come about a minute late after a travel.** The player's Sim got its panels on arrival, but operation 96
   only 56 s later. If 96 is the update of the needs (not looked up), `resend_interface` does not send them.
 - **The moon phase's effect is missing in the host player's weather panel**, the player has it. Both games asked the
@@ -150,6 +152,9 @@ In this order. After a test also change the table above, and the short list for 
      no longer show as new differences; the table is still wrong there.
    - A player's recording also keeps the commands its own game sent (`own command: …` in `lookback.py`), for
      replays that need its clicks. Unit test only.
+   - Windows nobody sorted yet: `tools/gametest/messages.py` lists the game's messages that sound like a window or
+     an answer and go to everybody, 16 at the moment (family tree, the sign of a festival, the answer to the
+     family recipes' picker, the moon's tooltip and others). To look at one by one, in the scripts and the game.
    - Later, by the channel alone and with simulated players: fire, death, abduction, birth and other Sims made by
      an event (cheats through `do command`), each compared and looked at.
    - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one
