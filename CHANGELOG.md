@@ -3,6 +3,36 @@
 What changes for players, newest version first. Up to 0.4.0 the program was called S4Together and only went to a small test
 group.
 
+## 0.6.4 – 2026-12-19
+
+All players need the same zip.
+
+**Coming from 0.6.3 or older:** start Sims4Friends, wait for the new version to be offered in the window and click
+“Update and restart”, before you join anybody. Joining a host who already has 0.6.4 with the old version does not
+work any more, and the old version cannot fetch the new one from that host.
+
+### New
+- A launcher with another version than the host's loads the host's version from GitHub, signed, after asking. That
+  needs internet; without it, pass the zip on by hand.
+- “Plan an event”, the family tree, the info sign of a festival or scholarship and the family recipes open only for
+  the player who asked.
+
+### Fixed
+- A player's “change Sim” at a mirror sent the host into Create a Sim and ended the round. The player now gets a note.
+- A Sim that appeared during the round (a burglar, a visitor) was invisible for players after travelling.
+- After travelling, a player's needs showed wrong values for about a minute.
+- A player sold furniture with something on it that the host had bought: the thing was lost. It now goes into the
+  household inventory.
+- An entry in a Sim's queue that stayed at a player can be clicked away, and a Sim that was at work when a player
+  joined no longer keeps “at work” there.
+- With autosave on, the game's request to save went to the players too. It stays at the host.
+
+### Known
+- These fixes ran with simulated players and one at a time; no round of real players has tried them yet.
+- When the host opens Create a Sim, the round still ends for everybody. Players still see the menu entry.
+- While the host builds, the game is still paused for everybody.
+- A pack bought recently stays off in the first round, even if everybody has it.
+
 ## 0.6.3 – 2026-12-18
 
 All players need the same zip. Nothing changes in the game itself; this version is for finding faults.
@@ -15,7 +45,7 @@ All players need the same zip. Nothing changes in the game itself; this version 
   hunted.
 
 ### Known
-- The changes in the game have only been tested with simulated players so far.
+- Played by two real players on Dec 18 with 0.6.3; the faults that round found are fixed in 0.6.4.
 - While the host builds, the game is still paused for everybody.
 - A pack bought recently stays off in the first round, even if everybody has it.
 
@@ -38,7 +68,7 @@ All players need the same zip.
 - The household loads by itself more reliably: if the main menu comes back, Sims4Friends clicks again.
 
 ### Known
-- The changes in the game have only been tested with simulated players so far.
+- Played by two real players on Dec 18 with 0.6.3; the faults that round found are fixed in 0.6.4.
 - While the host builds, the game is still paused for everybody.
 - A pack bought recently stays off in the first round, even if everybody has it.
 
@@ -75,7 +105,7 @@ All players need the same zip.
 - Old copies of the host's save that nobody changed are removed.
 
 ### Known
-- Most of this has only been tested with simulated players so far.
+- Played by two real players on Dec 18 with 0.6.3; the faults that round found are fixed in 0.6.4.
 - To load anew, everybody quits their game by hand.
 - If a player deletes a whole room, the objects in it are sold for everybody, but walls and floor stay. Building is not
   shared yet.

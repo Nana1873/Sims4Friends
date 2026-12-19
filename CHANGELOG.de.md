@@ -3,6 +3,38 @@
 The German texts for the update hint in the launcher (`tools/signing.py`), from 0.5.2 on. The changelog itself is
 `CHANGELOG.md`.
 
+## 0.6.4 – 2026-12-19
+
+Alle Mitspieler brauchen dieselbe Zip.
+
+**Wer von 0.6.3 oder älter kommt:** Sims4Friends starten, warten, bis das Fenster die neue Version anbietet, und auf
+„Aktualisieren und neu starten“ klicken, bevor du jemandem beitrittst. Mit der alten Version einem Host beizutreten,
+der schon 0.6.4 hat, geht nicht mehr, und die alte Version kann sich die neue auch nicht von diesem Host holen.
+
+### Neu
+- Ein Launcher mit einer anderen Version als der des Hosts lädt nach einer Rückfrage die Version des Hosts von
+  GitHub, signiert. Das braucht Internet; ohne Internet die Zip von Hand weitergeben.
+- „Ereignis planen“, der Stammbaum, die Info-Tafel eines Festivals oder Stipendiums und die Familienrezepte öffnen
+  sich nur bei dem Mitspieler, der gefragt hat.
+
+### Behoben
+- „Sim ändern“ eines Mitspielers an einem Spiegel schickte den Host in „Sim erstellen“ und beendete die Runde. Der
+  Mitspieler bekommt jetzt einen Hinweis.
+- Ein Sim, der während der Runde auftauchte (ein Dieb, ein Besucher), war für Mitspieler nach einer Reise unsichtbar.
+- Nach einer Reise zeigten die Bedürfnisse eines Mitspielers etwa eine Minute lang falsche Werte.
+- Verkaufte ein Mitspieler ein Möbel, auf dem etwas stand, das der Host gekauft hatte, ging das Ding verloren. Es
+  landet jetzt im Haushaltsinventar.
+- Ein Eintrag in der Warteschlange eines Sims, der bei einem Mitspieler stehen blieb, lässt sich wegklicken, und ein
+  Sim, der beim Beitritt bei der Arbeit war, behält dort nicht mehr „bei der Arbeit“.
+- Bei eingeschaltetem Autospeichern ging die Aufforderung zu speichern auch an die Mitspieler. Sie bleibt beim Host.
+
+### Bekannt
+- Diese Korrekturen liefen mit simulierten Mitspielern und einzeln; eine Runde echter Spieler hat sie noch nicht
+  ausprobiert.
+- Öffnet der Host „Sim erstellen“, endet die Runde weiterhin für alle. Mitspieler sehen den Menüpunkt weiterhin.
+- Solange der Host baut, ist das Spiel weiterhin für alle pausiert.
+- Ein frisch gekauftes Pack bleibt in der ersten Runde aus, auch wenn alle es haben.
+
 ## 0.6.3 – 2026-12-18
 
 Alle Mitspieler brauchen dieselbe Zip. Im Spiel selbst ändert sich nichts; diese Version hilft bei der Fehlersuche.
@@ -15,7 +47,7 @@ Alle Mitspieler brauchen dieselbe Zip. Im Spiel selbst ändert sich nichts; dies
   ein Fehler gesucht wird.
 
 ### Bekannt
-- Die Änderungen im Spiel sind bisher nur mit simulierten Mitspielern getestet.
+- Am 18.12. von zwei echten Spielern mit 0.6.3 gespielt; die Fehler aus dieser Runde sind in 0.6.4 behoben.
 - Solange der Host baut, ist das Spiel weiterhin für alle pausiert.
 - Ein frisch gekauftes Pack bleibt in der ersten Runde aus, auch wenn alle es haben.
 
@@ -39,7 +71,7 @@ Alle Mitspieler brauchen dieselbe Zip.
 - Der Haushalt lädt zuverlässiger von selbst: Kommt das Hauptmenü zurück, klickt Sims4Friends noch einmal.
 
 ### Bekannt
-- Die Änderungen im Spiel sind bisher nur mit nachgestellten Mitspielern getestet.
+- Am 18.12. von zwei echten Spielern mit 0.6.3 gespielt; die Fehler aus dieser Runde sind in 0.6.4 behoben.
 - Während der Host baut, ist das Spiel weiterhin für alle pausiert.
 - Ein neu gekauftes Pack bleibt in der ersten Runde aus, auch wenn alle es haben.
 
@@ -77,7 +109,7 @@ Alle Mitspieler brauchen dieselbe Zip.
 - Alte Kopien vom Spielstand des Hosts, die niemand verändert hat, werden entfernt.
 
 ### Bekannt
-- Das meiste davon ist bisher nur mit nachgestellten Mitspielern getestet.
+- Am 18.12. von zwei echten Spielern mit 0.6.3 gespielt; die Fehler aus dieser Runde sind in 0.6.4 behoben.
 - Zum Neuladen beendet jeder sein Spiel von Hand.
 - Löscht ein Mitspieler einen ganzen Raum, werden die Objekte darin für alle verkauft, Wände und Boden bleiben aber stehen.
   Bauen wird noch nicht geteilt.

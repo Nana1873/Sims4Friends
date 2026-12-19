@@ -206,7 +206,7 @@ Others:
 - If only a relationship or a trait changes during the pause, the world counts as unchanged (`gamehooks.Ids`).
 - A launcher follows a host only to a published version, with internet (GitHub), and never to an older one. Who has 0.6.3
   or older and joins a newer host is told to update in the own window first; the host then reads “is updating …
-  reconnects” for a player who does not come back. Say so in the changelog of the next version. Not tried: the question
+  reconnects” for a player who does not come back. Not tried: the question
   in the window with the restart after it, and real GitHub (a test server stood in).
 - With equal launchers and another mod at the host, the host's mod file is still taken over if the player typed the room
   code (`mod_source`). It is Python that runs in the game, from the host: the weakness the launcher's update just lost.
