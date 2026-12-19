@@ -1541,6 +1541,8 @@ class HostCtl(object):
             return args
         if name is None or not self.peers:
             return None
+        if rules.enters_cas(name) and self._ordered_by_player(name, args):
+            return True
         if rules.is_modal_pause(name, args) and any(p.ready for p in self.peers.values()):
             # A window of the host player (Esc menu, "change outfit" ...) does
             # not stop the game for the players; the host's own button does.
@@ -1554,6 +1556,35 @@ class HostCtl(object):
             self.own_menu_asked = self.rt.clock()
         log_command(self.rt, "Host: own command", name, args)
         return None
+
+    def _ordered_by_player(self, name, args):
+        """An interaction runs its command in the host's game, also when a
+        player ordered it: Create-a-Sim would open for the host player, whose
+        game then saves and leaves the world. True if the command comes from
+        an interaction of a Sim that a player gave its last order; the player
+        is told. SEEN IN THE GAME (18.12.): sims.modify_gender_in_cas with the
+        interaction's number, after a player's click on a mirror."""
+        numbers = []
+        for arg in args:
+            try:
+                numbers.append(int(float(arg)))
+            except (TypeError, ValueError):
+                pass
+        try:
+            sim = self.rt.hooks.interaction_sim(numbers)
+        except Exception:
+            log.exception("Host: the Sim of '%s' could not be found" % command_text(name, args))
+            return False
+        player = self.last_used.get(sim)
+        if player is None or player == proto.HOST_PEER:
+            log.info("Host: '%s' goes on: Sim %s, its last order from %s" % (
+                command_text(name, args), sim or "not found", "-" if player is None else "Host"))
+            return False
+        log.info("Host: '%s' dropped, Sim %s has its order from %s" % (
+            command_text(name, args), sim, self._names([player])))
+        if player in self.peers:
+            self.rt.send_control(player, "note", text=lang.wire("That only works at the host in multiplayer (%s).") % name)
+        return True
 
     def _controllers(self):
         """sim id -> ids of the players who control it right now."""

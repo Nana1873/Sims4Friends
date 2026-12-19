@@ -39,7 +39,7 @@ Quoted texts in “…” are the English texts of launcher and mod.
 | The household loads by itself | 🟡 | 🟡 | Dec 17: twice at the host (2560 x 1440), at the player (3840 x 2160) the last time, once not (see “Known bugs”); not with advertising in the menu or other game versions |
 | Loading a household with a pack switched off | 🟡 | 🟡 | Dec 18: works, the player has to click “load game” himself |
 | Texts in the game in English and German | 🟡 | 🟡 | console and hints: yes; Dec 17: German at both players, English not yet |
-| `bb.`/`build_buy.` commands and Create a Sim blocked for players | 🟡 | ❌ | Dec 18: an interaction of a player sent the HOST into Create a Sim (see “Next”); `bb.moveobjects` works at the player and is fine |
+| `bb.`/`build_buy.` commands and Create a Sim blocked for players | 🟡 | ❌ | Dec 18: an interaction of a player sent the HOST into Create a Sim (mended Dec 19, see “Next”); `bb.moveobjects` works at the player and is fine |
 | Joining with “Admit” and the search through a real tunnel | ❓ | ✅ | Dec 17: the player found the host in the list and was admitted |
 | Lobby: mods the game could not load (8) | ✅ | ❓ | |
 | Launcher: update from GitHub | ✅ | ✅ | Dec 17: from the real 0.5.2 to 0.6.0 on one PC; worked for the players too |
@@ -59,10 +59,13 @@ In this order. After a test also change the table above, and the short list for 
 **First, the faults of the round of Dec 18** (0.6.3), the worst first. Logs and recordings of both players:
 `test-runs/2026-12-18-runde`.
 
-- **A player sends the host into Create a Sim.** A player's interaction that leads there runs at the host, and the
-  host's game then sends the HOST player there (`sims.modify_gender_in_cas` as the host's own command): the game
-  saves, leaves the world, the round is over. `rules.CAS_NAMES` only catches the command a player sends. To do: do not
-  run such an own command when the interaction came from a player, or keep the interaction out of his menu.
+- **A player sends the host into Create a Sim**: mended in the mod (Dec 19). An interaction runs its command
+  (`sims.modify_gender_in_cas <kind of the interaction>` after “change Sim” at a mirror) in the host's game as the
+  host's own. The host drops such a command when a Sim that runs or has queued an interaction of that kind has its
+  last order from a player, and tells that player. Shown in the game with the command typed at the host while a
+  simulated player's Sim had the entry; the interaction firing by itself is not shown (that Sim gives up after ten
+  seconds on the test copy). The host player's own way into Create a Sim still ends the round for everybody. The
+  player still sees the menu entry.
 - **Queue entries stay at a player.** Two sightings, one mended:
   - After a joke told to his Sim while it did something else, “listen to joke” stayed until the next travel. Host and
     player recorded the same messages, and played into the game as player they leave nothing behind (Dec 19: the

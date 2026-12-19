@@ -79,11 +79,14 @@ _CLOCK_HANDLE_ARG = {
 SILENT_NAMES = frozenset(("zone.trigger_test_event", "clock.build_buy_pause_unpause"))
 
 
+def enters_cas(name):
+    """True for a command that sends whoever owns the game into Create-a-Sim."""
+    # The pattern: whatever else leads there after a game patch.
+    return name in CAS_NAMES or name.startswith("cas.") or name.endswith("_in_cas") or name.endswith("exit_to_cas")
+
+
 def _blocked(name):
-    if name in BLOCKED_NAMES or name.startswith(BLOCKED_PREFIXES):
-        return True
-    # Whatever else leads into CAS after a game patch (names follow this pattern).
-    return name.endswith("_in_cas") or name.endswith("exit_to_cas")
+    return name in BLOCKED_NAMES or name.startswith(BLOCKED_PREFIXES) or enters_cas(name)
 
 
 def client_verdict(name):

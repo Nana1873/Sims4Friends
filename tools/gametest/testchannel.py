@@ -1,4 +1,4 @@
-# testchannel.py <sims4friends.json> get state | get objects [id ...] | get compare | do buy '<steps as JSON>'
+# testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get compare | do buy '<steps as JSON>'
 #                                    | watch [seconds] [file]
 # Asks the running game through the launcher (mod/sims4friends_mod/testchannel.py). The launcher's test channel has
 # to be on (its settings, or SIMS4FRIENDS_TEST_CHANNEL=1). Prints the answer as JSON; exit code 1 if it is an error.
@@ -128,7 +128,7 @@ if __name__ == "__main__":
         except KeyboardInterrupt:
             sys.exit(0)
     if len(sys.argv) < 4 or sys.argv[2] not in ("get", "do"):
-        sys.exit("usage: testchannel.py <sims4friends.json> get state | get objects [id ...] | get compare | do buy '<steps as JSON>' | watch [seconds] [file]")
+        sys.exit("usage: testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get compare | do buy '<steps as JSON>' | watch [seconds] [file]")
     request = {sys.argv[2]: sys.argv[3]}
     if sys.argv[2] == "do":
         request["steps"] = json.loads(sys.argv[4])

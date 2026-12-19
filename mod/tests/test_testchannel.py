@@ -5,6 +5,7 @@ import os
 import struct
 import sys
 import tempfile
+import types
 import unittest
 
 sys.dont_write_bytecode = True
@@ -13,7 +14,7 @@ for _path in (_HERE, os.path.dirname(_HERE)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from sims4friends_mod import pbwire, proto, record, runtime, testchannel, wire   # noqa: E402
+from sims4friends_mod import gamehooks, pbwire, proto, record, runtime, testchannel, wire   # noqa: E402
 import test_roles                    # noqa: E402
 
 PLACE = [2.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0]
@@ -259,11 +260,30 @@ class ShownTest(ChannelCase):
         self.assertEqual(self.send(get="state"), [])    # and its mod answers no tool
 
 
+class Queue(list):
+    running = None
+
+
 class TestChannelTest(ChannelCase):
     def load(self, peers):
         self.link.session("host", 0, peers, test_channel=True)
         self.fake.tick()
         self.fake.finish_loading()
+
+    def test_a_tool_reads_what_the_sims_run_and_have_queued(self):
+        self.load([(0, "Hanna")])
+        sims = self.fake.client.selectable_sims
+        eat, mirror, wave = (types.SimpleNamespace(guid64=kind, id=number) for kind, number in ((13378, 7), (139512, 8), (9, 9)))
+        sims[0].si_state.append(eat)
+        sims[0].queue = Queue([mirror, wave])
+        sims[0].queue.running = mirror                            # on its way to it: in the queue, as the running one
+        sims[1].hidden = True                                     # at work: still asked
+        got = self.ask(get="queues")["queues"]
+        self.assertEqual(got[str(sims[0].sim_id)], [["runs", 13378, 7, "SimpleNamespace"], ["runs", 139512, 8, "SimpleNamespace"],
+                                                    ["queued", 9, 9, "SimpleNamespace"]])
+        self.assertEqual(got[str(sims[1].sim_id)], [])
+        self.assertEqual(self.ask(get="queues", ids=[sims[1].sim_id])["queues"], {str(sims[1].sim_id): []})
+        self.assertEqual(gamehooks.interaction_sim([139512]), sims[0].sim_id)   # what the block for Create a Sim asks
 
     def test_alone_a_tool_buys_moves_and_sells_and_reads_what_came_of_it(self):
         self.load([(0, "Hanna")])

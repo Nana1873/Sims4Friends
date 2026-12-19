@@ -1247,6 +1247,49 @@ def knows_object(obj_id):
         return False
 
 
+def _interactions(sim):
+    """(place, interaction) for all a Sim has: "runs" (si_state and what the
+    queue runs) and "queued".
+    SEEN IN THE GAME (19.12.): what a Sim is on its way to is in the queue as
+    the running one; queue.transition_controller.interaction is the same."""
+    running = getattr(sim.queue, "running", None)
+    for interaction in sim.si_state:
+        yield "runs", interaction
+    for interaction in sim.queue:
+        yield ("runs" if interaction is running else "queued"), interaction
+
+
+def queues(sim_ids=None):
+    """sim id -> [place, kind, number, name] of all the Sim runs and has
+    queued, for the test channel; without ids the household's Sims that are
+    there, also hidden ones. kind is the affordance's guid64 (field 19 of a
+    menu entry), number the interaction's id (as in the queue messages)."""
+    import services
+    from objects import ALL_HIDDEN_REASONS
+    if sim_ids is None:
+        sim_ids = [sim_info.sim_id for sim_info in local_client().selectable_sims]
+    out = {}
+    for sim_id in sim_ids:
+        sim_info = services.sim_info_manager().get(sim_id)
+        sim = sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS) if sim_info is not None else None
+        if sim is not None:
+            out[sim_id] = [[place, getattr(i, "guid64", None), getattr(i, "id", None), type(i).__name__]
+                           for place, i in _interactions(sim)]
+    return out
+
+
+def interaction_sim(kinds):
+    """Host role: the id of the Sim that runs or has queued an interaction of
+    one of these kinds, or None.
+    SEEN IN THE GAME (18.12.): the number an interaction hands to its command
+    (_interaction_id) is its kind, not the number of the running interaction."""
+    import services
+    for sim in services.sim_info_manager().instanced_sims_gen():
+        if any(getattr(interaction, "guid64", None) in kinds for _place, interaction in _interactions(sim)):
+            return sim.id
+    return None
+
+
 def resend_interface():
     """Host role: sends what a player's game shows about the household from the
     time it loaded on its own: the action queue of every sim and the sim bar.

@@ -104,6 +104,7 @@ class SimInfo(object):
         self.last_name = last
         self.here = True
         self.hidden = False      # at work: there, but found only when hidden Sims are asked for
+        self.si_state, self.queue = [], []     # what the Sim runs and has queued
         self.ui_manager = types.SimpleNamespace(refresh_ui_data=lambda: None)     # see interface()
 
     def is_instanced(self):
@@ -598,6 +599,9 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         def get(self, sim_id):
             return fake.sim_infos.get(sim_id)
 
+        def instanced_sims_gen(self):
+            return (sim for sim in fake.client.selectable_sims if sim.here)
+
     class Slot(object):
         slot_id = 1
 
@@ -953,6 +957,10 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     @Command("sims.modify_in_cas", command_type=CommandType.Live)
     def modify_in_cas(_connection=None):
         record("sims.modify_in_cas")()
+
+    @Command("sims.modify_gender_in_cas", command_type=CommandType.Live)
+    def modify_gender_in_cas(_interaction_id=None, opt_sim=None, _connection=None):
+        record("sims.modify_gender_in_cas")(_interaction_id)
 
     @Command("interactions.select", command_type=CommandType.Live)
     def select_choice(choice_id: int = 0, _connection=None):

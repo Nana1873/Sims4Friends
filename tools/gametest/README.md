@@ -99,9 +99,10 @@ bash tools/gametest/channel_test.sh
 - The game as host alone; the launcher stays and runs with `SIMS4FRIENDS_TEST_CHANNEL=1`. `channel_buy_test.py` buys an
   armchair through the test channel, moves it and sells it (the steps of `sims4friends.buy`) and asks the game after
   each step where it stands and how much money there is. Exit code 1 if something differs.
-- By hand, while such a launcher runs: `python -B tools/gametest/testchannel.py "<Mods>/Sims4Friends/sims4friends.json"
-  get state`, `get objects [id ...]`, `get compare`, `do buy '<steps as JSON>'`. Reading works in every session; `do`
-  only while nobody else is in it (`ARCHITECTURE.md`, “Test channel”).
+- By hand, while such a launcher runs: `python -B tools/gametest/testchannel.py
+  "<Mods>/Sims4Friends/sims4friends.json" get state`, `get objects [id ...]`, `get queues [sim id ...]` (what each Sim
+  runs and has queued), `get compare`, `do buy '<steps as JSON>'`. Reading works in every session; `do` only while
+  nobody else is in it (`ARCHITECTURE.md`, “Test channel”).
 - `get compare` at the host of a round names per player what differs: `only_host` (id, definition), `only_player`,
   `place` (id, the host's, the player's), `money`, `stream`; `off` for a player whose launcher runs without the switch.
   Ask twice if something was just moving.

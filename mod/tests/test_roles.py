@@ -697,6 +697,27 @@ class HostTest(HostCase):
         self.link.game(1, proto.CH_COMMAND, b"\xff\xfe")
         fake.tick()
 
+    def test_a_players_interaction_does_not_send_the_host_into_create_a_sim(self):
+        # The interaction runs the command in the host's game, as the host's own.
+        fake = self.fake
+        self.become_host(ready=(1,))
+        self.link.take()
+        self.link.game(1, proto.CH_COMMAND, wire.encode_command(1, "interactions.select", ("7", "1")))
+        fake.tick()
+        fake.executed[:] = []
+        mirror, wardrobe = types.SimpleNamespace(guid64=139512), types.SimpleNamespace(guid64=139600)
+        fake.client.selectable_sims[1].si_state.append(mirror)              # the player's Sim (101) at the mirror
+        fake.execute("sims.modify_gender_in_cas", "139512.0")
+        self.assertEqual(fake.executed, [])
+        notes = [m["text"] for p, m in self.link.controls(kind="note") if p == 1]
+        self.assertEqual(notes, ["That only works at the host in multiplayer (sims.modify_gender_in_cas)."])
+        self.link.take()
+        fake.client.selectable_sims[0].queue.append(wardrobe)               # the host player's own Sim: as before
+        fake.execute("sims.modify_gender_in_cas", "139600.0")
+        fake.execute("sims.modify_in_cas")                                  # and without any interaction
+        self.assertEqual([e[0] for e in fake.executed], ["sims.modify_gender_in_cas", "sims.modify_in_cas"])
+        self.assertEqual(self.link.controls(kind="note"), [])
+
     def test_remote_player_switches_sim(self):
         self.become_host(ready=(1, 2))
         peers = self.rt.host.peers

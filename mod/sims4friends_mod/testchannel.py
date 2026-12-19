@@ -11,6 +11,9 @@ translated.
                                        [number, kind, the players asked]
     {"get": "objects", "ids": [..]} -> "objects": [id, definition, [x, y, z]] of what stands free in the world;
                                        without "ids" all of it
+    {"get": "queues", "ids": [..]}  -> "queues": sim id -> [place, kind, number, name] of what the Sim runs
+                                       ("runs") and has queued ("queued"); kind as in a menu entry, number as in the queue messages. Without
+                                       "ids" the household's Sims
     {"get": "compare"}              -> host only: "players": name -> where what that player's client was given
                                        differs from the host's world, "same": nothing differs anywhere.
                                        Per player: "only_host" [id, definition], "only_player" [id],
@@ -293,6 +296,11 @@ def _get(rt, request, request_id):
         _in_world(rt)
         ids = request.get("ids")
         return {"objects": _objects(rt, None if ids is None else [int(i) for i in ids])}
+    if what == "queues":
+        _in_world(rt)
+        ids = request.get("ids")
+        found = rt.hooks.queues(None if ids is None else [int(i) for i in ids])
+        return {"queues": dict((str(sim_id), entries) for sim_id, entries in found.items())}
     if what == "compare":
         return _compare(rt, request_id)
     raise Refused("unknown request: get %s" % (what,))
