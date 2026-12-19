@@ -186,6 +186,11 @@ class CompareTest(ChannelCase):
         self.assertIn({"event": "command", "who": "Cem", "text": "interactions.choices 555"}, events)
         self.assertIn({"event": "message", "to": 2, "msg": test_roles.PIE, "bytes": 7, "ops": []}, events)   # to Cem alone
         self.assertIn({"event": "message", "to": None, "msg": 40, "bytes": 6, "ops": []}, events)
+        self.link.busy = True                                                   # the players' stream comes first
+        self.fake.game_send(40, b"dialog")
+        self.fake.tick()
+        self.assertEqual([answer for answer in self.answers() if "event" in answer], [])
+        self.link.busy = False
         self.now += testchannel.EVENTS_MAX + 1                                  # over by itself
         self.fake.game_send(40, b"dialog")
         self.fake.tick()
@@ -346,7 +351,11 @@ class TestChannelTest(ChannelCase):
                                                     ["queued", 9, 9, "SimpleNamespace"]])
         self.assertEqual(got[str(sims[1].sim_id)], [])
         self.assertEqual(self.ask(get="queues", ids=[sims[1].sim_id])["queues"], {str(sims[1].sim_id): []})
-        self.assertEqual(gamehooks.interaction_sim([139512]), sims[0].sim_id)   # what the block for Create a Sim asks
+        # what the block for Create a Sim asks: who runs it comes before who only has it queued
+        sims[2].queue = Queue([types.SimpleNamespace(guid64=139512, id=20)])
+        self.assertEqual(gamehooks.interaction_sims([139512]), [sims[0].sim_id])
+        self.assertEqual(gamehooks.interaction_sims([9]), [sims[0].sim_id])
+        self.assertEqual(gamehooks.interaction_sims([1]), [])
 
     def test_alone_a_tool_buys_moves_and_sells_and_reads_what_came_of_it(self):
         self.load([(0, "Hanna")])
@@ -405,12 +414,10 @@ class TestChannelTest(ChannelCase):
         sims = self.fake.client.selectable_sims
         sims[1].hidden = True
         sims[2].situations = [types.SimpleNamespace()]
-        self.fake.sims_made.add(sims[2].sim_id)
         there = dict((sim_id, facts) for sim_id, _name, facts in self.ask(get="sims")["sims"])
         self.assertEqual(self.ask(get="sims")["sims"][0][:2], [100, "Sim0 Test"])
-        self.assertEqual(there[101], {"household": True, "hidden": True, "in_save": True, "situations": []})
-        self.assertEqual(there[102], {"household": True, "hidden": False, "in_save": False,
-                                      "situations": ["SimpleNamespace"]})
+        self.assertEqual(there[101], {"household": True, "hidden": True, "situations": []})
+        self.assertEqual(there[102], {"household": True, "hidden": False, "situations": ["SimpleNamespace"]})
 
     def test_a_player_only_reads_and_without_a_world_there_is_little_to_read(self):
         self.assertEqual(self.send(get="state"), [])                       # no launcher with the switch on

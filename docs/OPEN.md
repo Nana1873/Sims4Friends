@@ -56,54 +56,20 @@ Quoted texts in “…” are the English texts of launcher and mod.
 
 In this order. After a test also change the table above, and the short list for players in `README.md` (“What works”).
 
-**First, the faults of the round of Dec 18** (0.6.3), the worst first. Logs and recordings of both players:
-`test-runs/2026-12-18-runde`.
+**First: what was mended after the round of Dec 18 and no real player has tried yet** (logs and recordings of
+that round: `test-runs/2026-12-18-runde`). Each ran alone or with simulated players only.
 
-- **A player sends the host into Create a Sim**: mended in the mod (Dec 19). An interaction runs its command
-  (`sims.modify_gender_in_cas <kind of the interaction>` after “change Sim” at a mirror) in the host's game as the
-  host's own. The host drops such a command when a Sim that runs or has queued an interaction of that kind has its
-  last order from a player, and tells that player. Shown in the game with the command typed at the host while a
-  simulated player's Sim had the entry; the interaction firing by itself is not shown (that Sim gives up after ten
-  seconds on the test copy). The host player's own way into Create a Sim still ends the round for everybody. The
-  player still sees the menu entry.
-- **Queue entries stay at a player.** Two sightings, one mended:
-  - After a joke told to his Sim while it did something else, “listen to joke” stayed until the next travel. Host and
-    player recorded the same messages, and played into the game as player they leave nothing behind (Dec 19: the
-    entry goes when its REMOVE comes). The player had clicked: he cancelled his Sim's own entry of the conversation,
-    and five seconds later an entry with the id of the TELLER's interaction, removed 13 s before. Played again
-    with the PLAYER's recording and that first click at its moment (the game sent the same `cancel_si`): five
-    seconds later and at the end no such entry either. So the stream plus the click do not make it. Not the same
-    as in the round: the recording stood for 27 s after the click, the mouse did not hover as his did, and the
-    client was fresh instead of ten minutes into a round.
-    Built instead (Dec 19): when a player cancels an entry its Sim has no more, the host sends that player the
-    game's remove message for it, so the click on the X takes it away. In the game with a simulated player the
-    message goes to that player alone, and an entry the Sim has is cancelled as before. Whether a real client then
-    drops the entry is open: it had already been sent one remove for this number.
-  - A Sim of the household that was at work when the players arrived kept “at work” at the player after it had
-    come home: the host emptied the queues only of Sims that are not hidden. Mended (Dec 19): hidden Sims too. With
-    simulated players all six queues of the round's save are emptied (in the round three of five); a Sim at work at
-    that moment and what a real player then sees are not tried.
-  - For a replay take the PLAYER's recording: only it holds what the host sent to that player alone, such as this
-    emptying. Replays with the host's file (Dec 19) therefore showed entries of the own game that prove nothing.
-- **A Sim made during the round is invisible at the player after a travel** (a burglar on Dec 18). Cause found on
-  Dec 19 with the player's recordings played into the game as player: the Sim's data went out once, when it was
-  made, two worlds earlier; the player's game loads each world from its own save, which has no such Sim. Without
-  the data the Sim is not drawn, with it given again it is. Mend built: a player lists the Sims its
-  game knows with “ready”, the host gives it the data of the others (`lend_sim_infos`). Ran in the game in
-  two halves: at a host with a simulated player and a Sim made by `sims.spawnsimple` the create operation went to
-  that player alone; a game as player given the burglar's recorded create operation alone drew him. Not run:
-  both halves together, with real players.
-- `get sims` said `in_save` true for a Sim made seconds before by a cheat: the fact is wrong or means something
-  else (`get_sim_proto_buff`); do not rely on it.
-- **“Plan an event” opened at everybody.** `MSG_SITUATION_PREPARE` (196, the context of a `UI_UPDATE` on the
-  planning Sim) was no window for the mod. It and the answers to the planner's commands (197–200, 231, 250) are
-  windows now. Ran at a host with a simulated player who started the planner and asked for its lists: all three
-  went to that player alone, no planner on the host's screen. Inviting guests and starting the event: not run.
-- **Needs look wrong for about a minute after a travel.** Cause seen in two replays of the player's recording
-  (Dec 19): needs that come before the new world's first `SET_GAME_TIME` are not shown, the same needs directly
-  behind it are. Mended: the copy of the host's world ends with the time and the needs behind it
-  (`gamehooks.copy_world`; ran at a host with a simulated player: panels, time, needs, money in one message). The
-  two halves together, a real player's bars after a travel, have not run.
+- A player's click on “change Sim” at a mirror must not send the host into Create a Sim; the player gets a note.
+  Two Sims at a mirror at once cannot be told apart: a player's among them stops the host's own too, once.
+  Still so: the host player's own way into Create a Sim ends the round, and the player sees the menu entry.
+- A queue entry that stays at a player (“listen to joke”, Dec 18) should go with a click on its X. How the entry
+  came to stay was not found; whether a real client drops it on the second remove message is open.
+- A Sim of the household that is at work when a player arrives: its queue at the player after it comes home.
+- A Sim made during the round (a burglar, a visitor) must be visible at the player after a travel.
+- “Plan an event”, the family tree, a festival's or scholarship's info sign, the family recipes and the moon's
+  effect line open only at who asked. Inviting guests and starting the event were not run.
+- The needs' bars of a player right after a travel.
+- A player sells furniture with a thing on it that the host bought: the thing goes into the household inventory.
 
 1. **Travelling and loading anew** (how it works: `ARCHITECTURE.md`, “Travel”)
    - To look at with real players: outfits from mods.
@@ -143,35 +109,23 @@ In this order. After a test also change the table above, and the short list for 
 8. **Mods that did not load** (`scripts.py`): not recognised are `.package` files, and archives the game does not load at
    all (too deep in folders).
 9. **Test channel** (issue 1; how it works: `ARCHITECTURE.md`, “Test channel”; the tests: `tools/gametest/README.md`).
-   Reading, comparing, watching, looking back and, for a host alone, buying, moving and selling are built and ran in
-   the game. In the round of Dec 18 the recordings and logs of both sides found the faults above; the watch itself
-   named no real difference and gave false alarms. Open:
+   All four parts are built and ran in the game. Open:
    - False alarms after every change of the world: the watch names things in inventories as lacking at the player
      although both see the same (held side by side on Dec 18). The copy of the host's world brings inventories
      another way than the player's table reads. The watch now takes a new starting point in every world, so they
      no longer show as new differences; the table is still wrong there.
-   - A player's recording also keeps the commands its own game sent (`own command: …` in `lookback.py`), for
-     replays that need its clicks. Unit test only.
+   - Not run in the game: a player's recording keeping its own commands; `get hooks` (its answer was not read).
    - Windows nobody sorted yet: `tools/gametest/messages.py` lists the game's messages that sound like a window or
-     an answer and go to everybody, 11 at the moment (the notebook's notice, a headline and
-     others). To look at one by one, in the scripts and the game. The family tree's content, the info sign of a
-     festival or scholarship and the answer of the family recipes' picker are windows since Dec 19, from the
-     scripts only; a festival's sign names the host's active Sim when no command asked for it.
+     an answer and go to everybody, 11 at the moment. To look at one by one, in the scripts and the game. A
+     festival's info sign names the host's active Sim when no command asked for it, so it then stays at the host.
    - Later, by the channel alone and with simulated players: fire, death, abduction, birth and other Sims made by
      an event (cheats through `do command`), each compared and looked at.
-   - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one
-     player gets alone (`replay_host.py --player`), queues in the comparison (nine comparisons in 75 seconds of
-     Sims acting by themselves, no false alarm). `… listen` too (commands and messages with their receiver; routine commands are left out since). `get hooks`
-     answered, its answer was not read.
    - The queue comparison names an entry the player was sent and never told to remove while the host's Sim has it no
      more. It follows the messages, not the screen: “listen to joke” of Dec 18 (removal sent, the client kept it) it
      would not have named. Read over the player's recordings of Dec 18 the table keeps entries of Sims that went
      away or to work; whether the client keeps them too is open.
-   - Not built: asking the client itself what it shows (the queue's icons, whether a Sim is drawn). `native.py`
-     can call a function the program registered for its interface by name, but read from the running program
-     (Dec 19, texts of the shape `Word_Word` in its read-only data) the only such names are the 15 `MainMenu_…`
-     ones and those of the text input (`LangBar_`, `CandidateList_`, `StatusWindow_`): nothing for the queue, the
-     Sims' bar or what is drawn. Names of another shape were not looked for. This way does not lead there.
+   - Not built: asking the client itself what it shows (the queue's icons, whether a Sim is drawn). The functions
+     the program registers by name for its interface (`native.py`) are only the main menu's and the text input's.
    - The comparison does not see: colours, where Sims stand, their needs, the place of things on furniture, whose
      inventory something is in, photos, and whether the client draws what it was given.
    - Places of objects with a routing component are left out (`gamehooks.walkers`, an attribute read from the scripts

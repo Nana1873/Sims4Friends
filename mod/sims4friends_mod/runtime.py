@@ -1140,8 +1140,7 @@ class HostCtl(object):
         log.info("Host: %s is %sready, Sim %s%s" % (peer.name, "again " if rejoined else "",
                                                    peer.identity.sim_id,
                                                    ", state not in step" if dirty else ""))
-        self._resend_interface(peer)
-        self._lend_sims(peer, message.get("view"))
+        self._resend_interface(peer, message.get("view"))
         if travelled:
             self._copy(peer, message.get("view"))
         self._compare_stock(peer, message.get("view"))
@@ -1231,20 +1230,6 @@ class HostCtl(object):
             except Exception:
                 log.exception("Host: objects for the buy mode of %s not described" % peer.name)
 
-    def _lend_sims(self, peer, view):
-        """A player's game knows the Sims of the save it loaded, not those made in the round since:
-        it gets their data, before anything creates their bodies."""
-        theirs = view.get("sim_ids") if isinstance(view, dict) else None
-        if not theirs:
-            return
-        try:
-            with self._only_to(peer.id, "sims"):
-                made = self.rt.hooks.lend_sim_infos([int(i) for i in theirs])
-            if made:
-                log.info("Host: %s gets the data of %d Sims its game does not know" % (peer.name, made))
-        except Exception:
-            log.exception("Host: data of Sims for %s could not be sent" % peer.name)
-
     def _forget_gone(self, peer, args):
         """A player cancels a queue entry its Sim has no more: its game shows one the host cannot
         take away later, so it is taken away now, at that player alone."""
@@ -1257,13 +1242,21 @@ class HostCtl(object):
         except Exception:
             log.exception("Host: entry cancelled by %s not looked up" % peer.name)
 
-    def _resend_interface(self, peer):
-        """Replaces what the player's game still shows from loading on its own."""
-        try:
-            with self._only_to(peer.id, "interface"):
+    def _resend_interface(self, peer, view):
+        """Replaces what the player's game shows from loading on its own, and gives it the data of the
+        Sims made in the round since (its game knows those of its save), before anything creates their bodies."""
+        theirs = view.get("sim_ids") if isinstance(view, dict) else None
+        with self._only_to(peer.id, "interface"):
+            try:
                 self.rt.hooks.resend_interface()
-        except Exception:
-            log.exception("Host: queues and Sim bar for %s could not be sent" % peer.name)
+            except Exception:
+                log.exception("Host: queues and Sim bar for %s could not be sent" % peer.name)
+            try:
+                made = self.rt.hooks.lend_sim_infos([int(i) for i in theirs]) if theirs else 0
+                if made:
+                    log.info("Host: %s gets the data of %d Sims its game does not know" % (peer.name, made))
+            except Exception:
+                log.exception("Host: data of Sims for %s could not be sent" % peer.name)
 
     # ---------------- sims
 
@@ -1602,15 +1595,17 @@ class HostCtl(object):
             except (TypeError, ValueError):
                 pass
         try:
-            sim = self.rt.hooks.interaction_sim(numbers)
+            sims = self.rt.hooks.interaction_sims(numbers)
         except Exception:
             log.exception("Host: the Sim of '%s' could not be found" % command_text(name, args))
             return False
-        player = self.last_used.get(sim)
-        if player is None or player == proto.HOST_PEER:
-            log.info("Host: '%s' goes on: Sim %s, its last order from %s" % (
-                command_text(name, args), sim or "not found", "-" if player is None else "Host"))
+        # Two Sims at the same kind of interaction cannot be told apart: a player's among them decides, so
+        # that a player never sends the host into Create-a-Sim; the host player then has to click once more.
+        ordered = [(sim, self.last_used.get(sim)) for sim in sims]
+        ordered = [(sim, player) for sim, player in ordered if player is not None and player != proto.HOST_PEER]
+        if not ordered:
             return False
+        sim, player = ordered[0]
         log.info("Host: '%s' dropped, Sim %s has its order from %s" % (
             command_text(name, args), sim, self._names([player])))
         if player in self.peers:
@@ -1899,10 +1894,8 @@ class HostCtl(object):
         self._clear_pending()
         if self.rt.recorder is not None:
             self._record(pending)
-        if self.rt.events is not None:
-            for target, msg_id, data in pending:
-                testchannel.tell(self.rt, "message", to=target, msg=msg_id, bytes=len(data), ops=(
-                    self.rt.hooks.op_types(data) if msg_id == self.rt.hooks.ids().view_update else []))
+        for target, msg_id, data in pending if self.rt.events is not None else ():
+            testchannel.tell_message(self.rt, target, msg_id, data)
         for peer in self.peers.values():
             if not peer.ready:
                 continue
@@ -1937,7 +1930,7 @@ class HostCtl(object):
                 if not runs or runs[-1][0] != target:
                     runs.append([target, []])
                 runs[-1][1].append((msg_id, data))
-        if not all([self.rt.recorder.write_batch(records, target) for target, records in runs]):
+        if not all(self.rt.recorder.write_batch(records, target) for target, records in runs):
             why = self.rt.recorder.error or lang.wire("unknown error")
             self.rt.record_wanted = False
             self.rt.notify(self.rt.stop_recording(why))
@@ -2305,9 +2298,7 @@ class ClientCtl(object):
 
     def _play(self, msg_id, data):
         """One message of the host into the own client -> whether it took it."""
-        if self.rt.events is not None:
-            testchannel.tell(self.rt, "message", to=None, msg=msg_id, bytes=len(data), ops=(
-                self.rt.hooks.op_types(data) if msg_id == self.rt.hooks.ids().view_update else []))
+        testchannel.tell_message(self.rt, None, msg_id, data)
         if self.shown is not None:
             if msg_id == self.rt.hooks.ids().view_update:
                 self.shown.note(data)

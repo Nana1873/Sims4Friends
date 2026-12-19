@@ -101,7 +101,7 @@ bash tools/gametest/channel_test.sh
   each step where it stands and how much money there is. Exit code 1 if something differs.
 - By hand, while such a launcher runs: `python -B tools/gametest/testchannel.py
   "<Mods>/Sims4Friends/sims4friends.json" get state`, `get objects [id ...]`, `get queues [sim id ...]` (what each Sim
-  runs and has queued), `get sims` (who is there, also hidden; made since loading?; situations), `get hooks` (which hooks are set, which
+  runs and has queued), `get sims` (who is there, also hidden; situations), `get hooks` (which hooks are set, which
   were missing, how often each failed), `get compare`,
   `do buy '<steps as JSON>'`, `do command '<text>'` (a cheat without the keyboard). Reading works in every session;
   `do` only while nobody else is in it or the others are `fakehost.py … tables` (`ARCHITECTURE.md`, “Test channel”).
@@ -132,6 +132,8 @@ bash tools/gametest/channel_test.sh
   into its client and the commands its own game sent (“own command: …”). With the ids from a line of
   the watch it lists everything the players were sent about those objects; `--log` adds the host's lines about
   commands, to see from whom a change came.
+- A round played again for the game as player (`mod/tools/replay_host.py`): take the PLAYER's recording. Only it
+  holds what the host sent to that player alone; its own commands are in it too.
 - `bash tools/gametest/clock_test.sh`: the host alone pauses with the P key and goes on; the test channel has to say
   each time whether the clock runs.
 - `bash tools/gametest/watch_test.sh`: watch and looking back in the game, with the players of `fakehost.py`.

@@ -1299,19 +1299,25 @@ def _interactions(sim):
         yield ("runs" if interaction is running else "queued"), interaction
 
 
+def _body(sim_id):
+    """The Sim as it is there, also hidden (at work), or None.
+    VERIFIED: get_sim_instance() finds a hidden Sim only with allow_hidden_flags."""
+    import services
+    from objects import ALL_HIDDEN_REASONS
+    sim_info = services.sim_info_manager().get(sim_id)
+    return sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS) if sim_info is not None else None
+
+
 def queues(sim_ids=None):
     """sim id -> [place, kind, number, name] of all the Sim runs and has
     queued, for the test channel; without ids the household's Sims that are
     there, also hidden ones. kind is the affordance's guid64 (field 19 of a
     menu entry), number the interaction's id (as in the queue messages)."""
-    import services
-    from objects import ALL_HIDDEN_REASONS
     if sim_ids is None:
         sim_ids = [sim_info.sim_id for sim_info in local_client().selectable_sims]
     out = {}
     for sim_id in sim_ids:
-        sim_info = services.sim_info_manager().get(sim_id)
-        sim = sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS) if sim_info is not None else None
+        sim = _body(sim_id)
         if sim is not None:
             out[sim_id] = [[place, getattr(i, "guid64", None), getattr(i, "id", None), type(i).__name__]
                            for place, i in _interactions(sim)]
@@ -1320,21 +1326,19 @@ def queues(sim_ids=None):
 
 def sims_there():
     """[id, name, facts] of every Sim that is there, also hidden ones, for the test channel. facts: "household" (the
-    player's own), "hidden" (at work, in a rabbit hole), "in_save" (False: made since the game last loaded or saved),
-    "situations" (names of the situations it is in: a burglar, a walk-by, a maid).
-    VERIFIED in the scripts: PersistenceService.get_sim_proto_buff(sim_id) is None for a Sim the save data in
-    memory does not have (saving adds it: add_sim_proto_buff); GameObject._hidden_flags. ASSUMED (the name is in
-    the scripts, not read): SituationManager.get_situations_sim_is_in(sim)."""
+    player's own), "hidden" (at work, in a rabbit hole), "situations" (names of the situations it is in: a burglar,
+    a walk-by, a maid).
+    VERIFIED: GameObject._hidden_flags. ASSUMED (the name is in the scripts, not read):
+    SituationManager.get_situations_sim_is_in(sim)."""
     import services
     from objects import ALL_HIDDEN_REASONS
     own = set(sim_id for sim_id, _name in household_sims())
-    persistence, situations = services.get_persistence_service(), services.get_zone_situation_manager()
+    situations = services.get_zone_situation_manager()
     out = []
     for sim in services.sim_info_manager().instanced_sims_gen(allow_hidden_flags=ALL_HIDDEN_REASONS):
         info = sim.sim_info
         out.append([sim.id, ("%s %s" % (info.first_name, info.last_name)).strip(), {
             "household": sim.id in own, "hidden": bool(getattr(sim, "_hidden_flags", 0)),
-            "in_save": persistence.get_sim_proto_buff(sim.id) is not None,
             "situations": sorted(type(situation).__name__ for situation in situations.get_situations_sim_is_in(sim))}])
     return sorted(out)
 
@@ -1344,16 +1348,19 @@ def run_own(closure, args):
     return closure(*args, _session_id=local_client().id)
 
 
-def interaction_sim(kinds):
-    """Host role: the id of the Sim that runs or has queued an interaction of
-    one of these kinds, or None.
+def interaction_sims(kinds):
+    """Host role: the ids of the Sims that run an interaction of one of these
+    kinds; if none runs one, of those that have one queued.
     SEEN IN THE GAME (18.12.): the number an interaction hands to its command
-    (_interaction_id) is its kind, not the number of the running interaction."""
+    (_interaction_id) is its kind, not the number of the running interaction,
+    so two Sims at two mirrors cannot be told apart by it."""
     import services
+    running, queued = [], []
     for sim in services.sim_info_manager().instanced_sims_gen():
-        if any(getattr(interaction, "guid64", None) in kinds for _place, interaction in _interactions(sim)):
-            return sim.id
-    return None
+        places = set(place for place, interaction in _interactions(sim) if getattr(interaction, "guid64", None) in kinds)
+        if places:
+            (running if "runs" in places else queued).append(sim.id)
+    return running or queued
 
 
 def resend_interface():
@@ -1390,17 +1397,12 @@ def forget_interaction(sim_id, number):
     """Host role: if the Sim has no interaction with this number (any more), sends
     the game's own "remove it from the queue" for it -> whether it did. The
     caller decides who gets it.
-    Seen with real players: a player's game kept an entry the host had removed
-    13 s before; its click on the entry's X then stayed without an answer for
-    good. VERIFIED: the game's cancel (interaction_commands.cancel_common)
+    VERIFIED: the game's cancel (interaction_commands.cancel_common)
     looks with find_interaction_by_id and find_continuation_by_id and sends no
     queue message when both find nothing; _build_interactions_remove_msg reads
     only interaction_id (and display_name for its log) of what it is given."""
-    import services
     from interactions import interaction_messages
-    from objects import ALL_HIDDEN_REASONS
-    sim_info = services.sim_info_manager().get(sim_id)
-    sim = sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS) if sim_info is not None else None
+    sim = _body(sim_id)
     if sim is None or sim.find_interaction_by_id(number) is not None \
             or sim.find_continuation_by_id(number) is not None:
         return False
@@ -1964,13 +1966,18 @@ def buy_closure(steps):
                 # SEEN IN THE GAME (19.12., the game's own buy mode): selling a counter puts the ball on it into the
                 # household inventory first and pays for the counter alone. A player's game does that only with a
                 # thing it has a copy of (lend_things has none of things on furniture); the others went with the
-                # counter (18.12.), so they are put away here. VERIFIED: ClientObjectMixin.children_recursive_gen.
-                for child in list(obj.children_recursive_gen()):
+                # counter (18.12.), so they are put away here. VERIFIED: ClientObjectMixin.children_recursive_gen
+                # yields a thing before what stands on it; from the end, each is put away on its own.
+                for child in reversed(list(obj.children_recursive_gen())):
                     child_id = child.id         # 0 once it is put away
-                    if child_id not in leaving and not getattr(child, "is_sim", False) and \
-                            bb.move_object_to_household_inventory(
+                    if child_id in leaving or getattr(child, "is_sim", False) or zone.find_object(child_id) is None:
+                        continue
+                    try:
+                        if bb.move_object_to_household_inventory(
                                 child, failure_flags=bb.HouseholdInventoryFlags.FORCE_OWNERSHIP):
-                        done.append("%s from it into the household inventory" % child_id)
+                            done.append("%s from it into the household inventory" % child_id)
+                    except Exception:      # then it goes with the furniture, as before; the sale itself stands
+                        log.exception("%s on sold furniture cannot be put away" % child_id)
                 destroy(zone_id, obj_id)
                 done.append("%s removed" % obj_id)
             elif kind == "store":
@@ -2443,21 +2450,13 @@ def lend_sim_infos(theirs):
     """Host role: gives a player the data of the Sims its game does not know
     (`theirs`: the ids it knows), for the caller to route to that player
     alone. -> how many.
-    SEEN IN THE GAME (19.12., a player's recording of real players played
-    into the game as player): a Sim made during the round, here a burglar,
-    gets its SIM_INFO_CREATE once, when it is made. A player's game that loads
-    a world afterwards (a travel) has no data of it, and its client then draws
-    nothing for the Sim's body while everybody reacts to it; with the data
-    given before the body is made it draws the Sim.
+    SEEN IN THE GAME (19.12.): a Sim made during the round gets its
+    SIM_INFO_CREATE once, when it is made. A player's client that loaded a
+    world afterwards draws nothing for the Sim's body; given the create
+    operation alone before the body is made, it draws the Sim.
     VERIFIED: Distributor._add_ops_for_client_connect sends
     get_create_op() of all that Client.get_objects_in_view_gen yields, which
-    is get_all_for_distribution() of every manager, the Sim infos' too.
-    SEEN IN THE GAME (19.12., host with a simulated player, a Sim made by
-    sims.spawnsimple): the operation reaches that player alone, 7.8 kB
-    where the one at the Sim's making had 4.5 kB.
-    The create operation alone is enough: a game as player given only the
-    burglar's recorded one (4.7 kB, without the face, genes and physique
-    that followed at his making) drew him."""
+    is get_all_for_distribution() of every manager, the Sim infos' too."""
     import distributor.system
     import services
     journal = distributor.system.Distributor.instance().journal

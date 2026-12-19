@@ -77,6 +77,11 @@ class Link(object):
         except queue.Full:
             return False
 
+    def crowded(self):
+        """True while the queue is more than half full: what can wait should."""
+        out = self._out
+        return out is not None and out.qsize() > self._outbound_max // 2
+
     def send_game(self, peer, channel, data=b""):
         try:
             return self.send(proto.game_frame(peer, channel, data))

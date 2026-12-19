@@ -32,6 +32,10 @@ PIE = 6
 
 
 class FakeLink(object):
+    busy = False        # crowded(): the queue to the launcher is more than half full
+    def crowded(self):
+        return self.busy
+
     def __init__(self):
         self.inbound = queue.Queue()
         self.out = []
@@ -734,6 +738,11 @@ class HostTest(HostCase):
         fake.execute("sims.modify_in_cas")                                  # and without any interaction
         self.assertEqual([e[0] for e in fake.executed], ["sims.modify_gender_in_cas", "sims.modify_in_cas"])
         self.assertEqual(self.link.controls(kind="note"), [])
+        # both at a mirror: they cannot be told apart, so the player's decides and the host does not leave the world
+        fake.executed[:] = []
+        fake.client.selectable_sims[0].si_state.append(mirror)
+        fake.execute("sims.modify_gender_in_cas", "139512.0")
+        self.assertEqual(fake.executed, [])
 
     def test_remote_player_switches_sim(self):
         self.become_host(ready=(1, 2))
@@ -2108,7 +2117,8 @@ class DragTest(HostCase):
 
     def test_what_stands_on_sold_furniture_goes_into_the_household_inventory(self):
         fake = self.fake
-        fake.things[501].on_it = [fake.things[502], fake.things[503]]
+        gone = types.SimpleNamespace(id=504, is_sim=False)      # stood on 502 and went along with it
+        fake.things[501].on_it = [fake.things[502], fake.things[503], gone]
         before = fake.funds
         # the player's game put away the thing it knows (503) and sold the furniture; it has no copy of 502
         self.command(1, wire.BUY_COMMAND, wire.encode_buy([["store", 503, ""], ["funds", 72, 6], ["destroy", 501]]))

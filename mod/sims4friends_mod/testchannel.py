@@ -15,8 +15,7 @@ translated.
                                        ("runs") and has queued ("queued"); kind as in a menu entry, number as in the queue messages. Without
                                        "ids" the household's Sims
     {"get": "sims"}                 -> "sims": [id, name, facts] of every Sim that is there, also hidden ones;
-                                       facts: household, hidden, in_save (False: made since the last load or save),
-                                       situations
+                                       facts: household, hidden, situations
     {"get": "hooks"}                -> "hooks": which of the mod's hooks into the game are set, which were missing
                                        (with the reason), how often each failed, which are listened to
     {"get": "events", "kinds": [..], "seconds": n}
@@ -208,7 +207,16 @@ def tell(rt, kind, **fields):
     if rt.clock() > rt.events[1]:
         rt.events = None
         return
+    if rt.link.crowded():       # the players' stream shares the queue and comes first
+        return
     rt.link.send(proto.json_frame(proto.KIND_TEST, dict(fields, event=kind)))
+
+
+def tell_message(rt, to, msg_id, data):
+    """A message of the game on its way to a player (to None: to all, or into the own client)."""
+    if rt.events is not None:
+        tell(rt, "message", to=to, msg=msg_id, bytes=len(data),
+             ops=rt.hooks.op_types(data) if msg_id == rt.hooks.ids().view_update else [])
 
 
 def seen(rt):

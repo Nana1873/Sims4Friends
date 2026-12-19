@@ -640,9 +640,6 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         def get_save_slot_proto_guid(self):
             return fake.save_guid
 
-        def get_sim_proto_buff(self, sim_id):
-            return None if sim_id in fake.sims_made else object()
-    fake.sims_made = set()            # ids of Sims the game made since the save was loaded
     services.get_zone_situation_manager = lambda: types.SimpleNamespace(
         get_situations_sim_is_in=lambda sim: getattr(sim, "situations", ()))
     fake.save_guid = save_guid
