@@ -1004,6 +1004,7 @@ _DEFAULT_IDS = {
     "SHOW_FAMILY_TREE": 199,
     "DISPLAY_FAMILY_TREE": 238,
     "DYNAMIC_SIGN_VIEW": 320,
+    "UI_LUNAR_EFFECT_TOOLTIP_UPDATE": 1208,
     "SPLIT_HOUSEHOLD_DIALOG": 224,
     "SEND_UI_MESSAGE": 226,
     "SHOW_BILLS_DIALOG": 228,
@@ -1043,6 +1044,10 @@ _WINDOW_OPS = (
     # owner; DYNAMIC_SIGN_VIEW is the info sign of a festival (on the active Sim), a scholarship (on the Sim it is
     # about) or a scenario's outcome.
     "SHOW_FAMILY_TREE", "DISPLAY_FAMILY_TREE", "DYNAMIC_SIGN_VIEW",
+    # The moon's line in the weather panel is the effect on the Sim of whoever asked (VERIFIED:
+    # lunar_cycle.request_lunar_effect_tooltip -> send_lunar_effects_tooltip_data(sim_info), without an owner).
+    # SEEN IN THE GAME (18.12.): the host's own answer, without an effect, and a player's with one went to everybody.
+    "UI_LUNAR_EFFECT_TOOLTIP_UPDATE",
     "SPLIT_HOUSEHOLD_DIALOG", "SHOW_BILLS_DIALOG", "TOGGLE_SIM_INFO_PANEL",
     "RETAIL_SUMMARY_DIALOG", "RETAIL_BALANCE_TRANSFER_DIALOG", "ASK_ABOUT_CLUBS_DIALOG", "SHOW_CLUB_INFO_UI",
     "DISPLAY_CAREER_TOOLTIP", "RESTAURANT_SHOW_MENU", "BUSINESS_SUMMARY_DIALOG", "OPEN_TUTORIAL",

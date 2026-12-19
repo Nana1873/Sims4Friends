@@ -1612,6 +1612,13 @@ class WindowTest(HostCase):
             self.assertEqual(self.everybody(), [[], [], [(VIEW, answer)], []], number)
             self.fake.game_send(VIEW, answer)           # nobody asked: everybody, as before
             self.assertEqual(self.everybody(), [[(VIEW, answer)]] * 4, number)
+        # the moon's effect on the asking player's Sim; the host's own stays at the host
+        self.fake.command_op = 1208
+        moon = view_update([entry(0, 0, [op(1208, b"tree")])])
+        self.command(2, "genealogy.show_family_tree", "5")
+        self.assertEqual(self.everybody(), [[], [], [(VIEW, moon)], []])
+        self.fake.game_send(VIEW, moon)
+        self.assertEqual(self.everybody(), [[(VIEW, moon)], [], [], []])
 
     def test_the_list_of_travel_groups_stays_with_everybody(self):
         self.fake.command_op = 197

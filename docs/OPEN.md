@@ -104,9 +104,6 @@ In this order. After a test also change the table above, and the short list for 
   behind it are. Mended: the copy of the host's world ends with the time and the needs behind it
   (`gamehooks.copy_world`; ran at a host with a simulated player: panels, time, needs, money in one message). The
   two halves together, a real player's bars after a travel, have not run.
-- **The moon phase's effect is missing in the host player's weather panel**, the player has it. Both games asked the
-  host in the same second (`lunar_cycle.request_lunar_effect_tooltip`); where the host's own answer went is not
-  looked up.
 - A thing on furniture only the host knows is lost without its money when a player sells the furniture (3).
 
 1. **Travelling and loading anew** (how it works: `ARCHITECTURE.md`, “Travel”)
@@ -156,7 +153,7 @@ In this order. After a test also change the table above, and the short list for 
    - A player's recording also keeps the commands its own game sent (`own command: …` in `lookback.py`), for
      replays that need its clicks. Unit test only.
    - Windows nobody sorted yet: `tools/gametest/messages.py` lists the game's messages that sound like a window or
-     an answer and go to everybody, 12 at the moment (the moon's tooltip, the notebook's notice, a headline and
+     an answer and go to everybody, 11 at the moment (the notebook's notice, a headline and
      others). To look at one by one, in the scripts and the game. The family tree's content, the info sign of a
      festival or scholarship and the answer of the family recipes' picker are windows since Dec 19, from the
      scripts only; a festival's sign names the host's active Sim when no command asked for it.
