@@ -971,6 +971,7 @@ _DEFAULT_IDS = {
     "SET_SIM_ACTIVE": 21,
     "CLIENT_CREATE": 50,
     "CLIENT_DELETE": 51,
+    "REQUEST_AUTOSAVE": 1331,
     "SET_UI_OBJECT_METADATA": 57,
     "SET_GAME_TIME": 86,
     "SET_TRAITS": 88,
@@ -1087,9 +1088,11 @@ class Ids(object):
         # Per-player operations inside a ViewUpdate; removed from the shared stream.
         # SELECTABLE_SIMS_UPDATE is not one of them: it has no owner and tells
         # about every sim of the household whether it is at work or away.
+        # REQUEST_AUTOSAVE asks the interface to save (VERIFIED in the scripts: AutosaveService._request_autosave,
+        # without an owner; not seen in the game): only the host saves.
         self.personal_ops = frozenset((v["SET_SIM_ACTIVE"], v["CLIENT_CREATE"], v["CLIENT_DELETE"],
                                        v["FOCUS_CAMERA"],
-                                       v["FOCUS_CAMERA_ON_LOT"], v["CANCEL_FOCUS_CAMERA"]))
+                                       v["FOCUS_CAMERA_ON_LOT"], v["CANCEL_FOCUS_CAMERA"], v["REQUEST_AUTOSAVE"]))
         self.set_sim_active = v["SET_SIM_ACTIVE"]
         self.set_game_time = v["SET_GAME_TIME"]
         # How an operation of that type looks in the bytes (a cheap first check).

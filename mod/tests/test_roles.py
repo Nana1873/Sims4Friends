@@ -613,6 +613,7 @@ class HostTest(HostCase):
             self.assertEqual(self.batches(peer), [(0, [(40, b"dialog"), (23, b"interaction"), (VIEW, shared)])])
         # a ViewUpdate with only personal ops is not sent at all; others flush on the next tick
         fake.game_send(VIEW, view_update([entry(4, 1, [op(21, b"x")])]))
+        fake.game_send(VIEW, view_update([entry(0, 0, [op(1331, b"autosave")])]))     # only the host saves
         fake.game_send(41, b"note")
         self.assertEqual(self.link.out, [])
         fake.tick()
