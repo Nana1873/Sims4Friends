@@ -99,8 +99,11 @@ In this order. After a test also change the table above, and the short list for 
   planning Sim) was no window for the mod. It and the answers to the planner's commands (197–200, 231, 250) are
   windows now. Ran at a host with a simulated player who started the planner and asked for its lists: all three
   went to that player alone, no planner on the host's screen. Inviting guests and starting the event: not run.
-- **Needs come about a minute late after a travel.** The player's Sim got its panels on arrival, but operation 96
-  only 56 s later. If 96 is the update of the needs (not looked up), `resend_interface` does not send them.
+- **Needs look wrong for about a minute after a travel.** Cause seen in two replays of the player's recording
+  (Dec 19): needs that come before the new world's first `SET_GAME_TIME` are not shown, the same needs directly
+  behind it are. Mended: the copy of the host's world ends with the time and the needs behind it
+  (`gamehooks.copy_world`; ran at a host with a simulated player: panels, time, needs, money in one message). The
+  two halves together, a real player's bars after a travel, have not run.
 - **The moon phase's effect is missing in the host player's weather panel**, the player has it. Both games asked the
   host in the same second (`lunar_cycle.request_lunar_effect_tooltip`); where the host's own answer went is not
   looked up.

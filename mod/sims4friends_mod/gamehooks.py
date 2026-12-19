@@ -2335,10 +2335,8 @@ def _send_panels(sim_info):
         sim_info.Buffs.on_sim_added_to_skewer()
         sim_info.Buffs._publish_mood_update()
 
-    def statistics():
-        tracker = sim_info.commodity_tracker
-        tracker.send_commodity_progress_update(from_add=True)
-        for stat in tracker:
+    def skills():
+        for stat in sim_info.commodity_tracker:
             if stat.is_skill:
                 type(stat).send_commodity_update_message(sim_info, stat.get_value(), stat.get_value())
 
@@ -2355,7 +2353,7 @@ def _send_panels(sim_info):
             ("buffs", buffs),
             ("wishes", lambda: sim_info.whim_tracker and sim_info.whim_tracker.send_goals_update()),
             ("satisfaction", lambda: sim_info.send_satisfaction_points_update(SetWhimBucks.LOAD)),
-            ("needs and skills", statistics),
+            ("skills", skills),
             ("careers", lambda: sim_info.career_tracker.resend_career_data()),
             ("aspiration", lambda: sim_info.resend_primary_aspiration()),
             ("goals", lambda: sim_info.aspiration_tracker and sim_info.aspiration_tracker.on_zone_load()),
@@ -2468,7 +2466,8 @@ def copy_world(theirs):
     fills the view of a client that connects: removes every object the
     player's game shows (`theirs`, ids; a delete needs only the id), sends
     that on its own, then creates every object the host shows, parents first,
-    the household's panels and, last, its money. -> (removed, created).
+    the household's panels, the time with the needs behind it and, last, its
+    money. -> (removed, created).
     VERIFIED: ops.ObjectDelete and Journal.JournalSeed/_build_journal_entry;
     obj.get_create_op() in the order of graph_algos.topological_sort over
     get_create_after_objs(), as Distributor._add_ops_for_client_connect does,
@@ -2495,6 +2494,19 @@ def copy_world(theirs):
                 log.exception("Outfit of Sim %s cannot be sent" % getattr(obj, "id", "?"))
     for sim_info in local_client().selectable_sims:
         _send_panels(sim_info)
+    # SEEN IN THE GAME (19.12., replays of a player's recording): needs that come
+    # before the new world's first SET_GAME_TIME are not shown (the bars keep
+    # other values until the game's next update of them, a minute later);
+    # the same needs directly behind that message are shown at once.
+    # VERIFIED: GameClock._sync_clock_and_broadcast_gameclock sends the time as
+    # the game does every few seconds; CommodityTracker.send_commodity_progress_update.
+    try:
+        services.game_clock_service()._sync_clock_and_broadcast_gameclock()
+        for sim_info in local_client().selectable_sims:
+            sim_info.commodity_tracker.send_commodity_progress_update(from_add=True)
+    except Exception:
+        if _throttle.ok("copy_needs"):
+            log.exception("Needs cannot be sent")
     try:
         services.active_household().funds.send_money_update(vfx_amount=0)
     except Exception:
