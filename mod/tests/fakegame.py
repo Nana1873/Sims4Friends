@@ -104,8 +104,13 @@ class SimInfo(object):
         self.last_name = last
         self.here = True
         self.hidden = False      # at work: there, but found only when hidden Sims are asked for
+        self.sim_info = self
         self.si_state, self.queue = [], []     # what the Sim runs and has queued
         self.ui_manager = types.SimpleNamespace(refresh_ui_data=lambda: None)     # see interface()
+
+    @property
+    def _hidden_flags(self):
+        return 1 if self.hidden else 0
 
     def is_instanced(self):
         return self.here
@@ -599,8 +604,8 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
         def get(self, sim_id):
             return fake.sim_infos.get(sim_id)
 
-        def instanced_sims_gen(self):
-            return (sim for sim in fake.client.selectable_sims if sim.here)
+        def instanced_sims_gen(self, allow_hidden_flags=0):
+            return (sim for sim in fake.client.selectable_sims if sim.here and (allow_hidden_flags or not sim.hidden))
 
     class Slot(object):
         slot_id = 1
@@ -613,6 +618,12 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
 
         def get_save_slot_proto_guid(self):
             return fake.save_guid
+
+        def get_sim_proto_buff(self, sim_id):
+            return None if sim_id in fake.sims_made else object()
+    fake.sims_made = set()            # ids of Sims the game made since the save was loaded
+    services.get_zone_situation_manager = lambda: types.SimpleNamespace(
+        get_situations_sim_is_in=lambda sim: getattr(sim, "situations", ()))
     fake.save_guid = save_guid
     fake.slot_name = slot_name
     services.client_manager = lambda: ClientManager()

@@ -101,6 +101,7 @@ class Runtime(object):
         self.loader = native.Loader()   # None once tried, or a world was loaded in another way
         self.loading = None          # what came of it (ModState.loading)
         self.compare = None          # testchannel: the comparison with the players a test tool waits for
+        self.events = None           # testchannel: (kinds, until) while a test tool has events sent (tell)
         self.role = proto.ROLE_IDLE
         self.session = None
         self.link_up = False
@@ -1404,8 +1405,9 @@ class HostCtl(object):
             self.rt.stats["commands_dropped"] += 1
             log.info("Host: '%s' of %s dropped (somebody else's window or answered already)" % (name, peer.name))
             return wire.OTHERS_WINDOW
-        log.info("Host: command of %s (Sim %s): %s" % (
-            peer.name, peer.identity.sim_id, command_text(name, args if dropped is None else place)))
+        text = command_text(name, args if dropped is None else place)
+        log.info("Host: command of %s (Sim %s): %s" % (peer.name, peer.identity.sim_id, text))
+        testchannel.tell(self.rt, "command", who=peer.name, text=text)
         result = None
         try:
             with self._acting(peer, name):
@@ -1624,6 +1626,8 @@ class HostCtl(object):
             log.info("Host: window (%s, no. %s, Sims %s, command of %s) -> %s" % (
                 address.kind, address.dialog_id or "-", "/".join(str(s) for s in address.sims if s) or "-",
                 self._names([asking]) if asking is not None else "-", self._names(players)))
+            testchannel.tell(self.rt, "window", window=address.kind, number=address.dialog_id,
+                             sims=[s for s in address.sims if s], players=self._names(players))
         return players
 
     def _drag_player(self, address, asking):
@@ -1866,6 +1870,10 @@ class HostCtl(object):
         self._clear_pending()
         if self.rt.recorder is not None:
             self._record(pending)
+        if self.rt.events is not None:
+            for target, msg_id, data in pending:
+                testchannel.tell(self.rt, "message", to=target, msg=msg_id, bytes=len(data), ops=(
+                    self.rt.hooks.op_types(data) if msg_id == self.rt.hooks.ids().view_update else []))
         for peer in self.peers.values():
             if not peer.ready:
                 continue
@@ -1893,10 +1901,14 @@ class HostCtl(object):
                 self._take_over_windows(peer.id, lost=False)
 
     def _record(self, pending):
-        """The recording gets what every player would get (no private replies)."""
-        records = [(msg_id, data) for target, msg_id, data in pending
-                   if target is None and len(data) <= wire.RECORD_HARD_CAP]
-        if records and not self.rt.recorder.write_batch(records):
+        """The recording gets what is sent, in its order: what all get and, with the player, what one gets alone."""
+        runs = []           # [player or None, records], a new one whenever the receiver changes
+        for target, msg_id, data in pending:
+            if len(data) <= wire.RECORD_HARD_CAP:
+                if not runs or runs[-1][0] != target:
+                    runs.append([target, []])
+                runs[-1][1].append((msg_id, data))
+        if not all([self.rt.recorder.write_batch(records, target) for target, records in runs]):
             why = self.rt.recorder.error or lang.wire("unknown error")
             self.rt.record_wanted = False
             self.rt.notify(self.rt.stop_recording(why))
@@ -2045,6 +2057,7 @@ def log_command(rt, prefix, name, args, joined=False):
     """One line per command, routine ones (ROUTINE_PREFIXES) only the first time
     and then counted (stats["routine_commands"], in the state line)."""
     text = args if joined else command_text(name, args)
+    testchannel.tell(rt, "command", who=prefix, text=text)
     if name.startswith(ROUTINE_PREFIXES):
         rt.stats["routine_commands"] += 1
         seen = rt.__dict__.setdefault("routine_seen", set())
@@ -2263,6 +2276,9 @@ class ClientCtl(object):
 
     def _play(self, msg_id, data):
         """One message of the host into the own client -> whether it took it."""
+        if self.rt.events is not None:
+            testchannel.tell(self.rt, "message", to=None, msg=msg_id, bytes=len(data), ops=(
+                self.rt.hooks.op_types(data) if msg_id == self.rt.hooks.ids().view_update else []))
         if self.shown is not None:
             if msg_id == self.rt.hooks.ids().view_update:
                 self.shown.note(data)

@@ -24,7 +24,7 @@ while True:
     if kind==proto.KIND_MOD_HELLO and proto.parse_json(payload,"h").get("token")==token: break
     s.close()
 s.settimeout(None)
-s.sendall(proto.json_frame(proto.KIND_SESSION, proto.Session(proto.ROLE_HOST,0,[proto.PeerInfo(0,"Host"),proto.PeerInfo(1,"Anna"),proto.PeerInfo(2,"Ben")],test_channel=TABLES).to_obj()))
+s.sendall(proto.json_frame(proto.KIND_SESSION, proto.Session(proto.ROLE_HOST,0,[proto.PeerInfo(0,"Host"),proto.PeerInfo(1,"Anna"),proto.PeerInfo(2,"Ben")],test_channel=TABLES,simulated=True).to_obj()))
 def ctl(pid,k,**f): s.sendall(proto.game_frame(pid,proto.CH_CONTROL,wire.encode_control(k,**f)))
 asked={}
 def cmd(pid,name,args):
@@ -103,7 +103,7 @@ while pump():
         view=dict({"money":1,"time":"x","objects":1,"sims":{"1":[0.0,0.0]}},**({"object_ids":[111,222]} if q==1 else {}))
         if TABLES:   # a player with the same save: its own world is the host's of this moment
             view=dict((k,v) for k,v in ask(get="state").items() if k not in ("id","role","world","zone")); things=ask(get="objects").get("objects",[])
-            hooks=types.SimpleNamespace(objects_shown=lambda ids=view.pop("shown",()):ids,lend_things=lambda ids,things=things:[[t[0],t[1],0,[None,t[2]]] for t in things])
+            hooks=types.SimpleNamespace(queues=lambda:{},objects_shown=lambda ids=view.pop("shown",()):ids,lend_things=lambda ids,things=things:[[t[0],t[1],0,[None,t[2]]] for t in things])
             tables[q]=testchannel.Shown(hooks,view); deaf.discard(q); log("   %d table: %d objects, %d with a place, money %s"%(q,len(tables[q].places),len(things),view.get("money")))
         ctl(q,"hello",save=sv,req=False,version="x"); ctl(q,"ready",save=sv,epoch="e%d-%d"%(q,epochs[q]),ran=False,view=dict(view,**({"stock_ids":stock_ids[q]} if q in stock_ids else {}))); log("-> %d ready (zone %s)"%(q,sv.get("zone")))
     if time.time()-last>5: last=time.time(); log('# %d kB, %d packets, %d pings'%(nbytes/1024,nframes,nping)); nping=nbytes=nframes=0
@@ -126,7 +126,7 @@ while pump():
         if w[0]=='session':   # session <locked 0|1> <expected ids, - for none> <players still there, e.g. 1,2>
             names={1:"Anna",2:"Ben"}; exp=[] if w[2]=="-" else [int(x) for x in w[2].split(",")]
             there=[proto.PeerInfo(0,"Host")]+[proto.PeerInfo(int(x),names[int(x)]) for x in w[3].split(",") if x]
-            s.sendall(proto.json_frame(proto.KIND_SESSION, proto.Session(proto.ROLE_HOST,0,there,locked=w[1]=="1",expected=exp,test_channel=TABLES).to_obj()))
+            s.sendall(proto.json_frame(proto.KIND_SESSION, proto.Session(proto.ROLE_HOST,0,there,locked=w[1]=="1",expected=exp,test_channel=TABLES,simulated=True).to_obj()))
             log("-> session locked=%s expected=%s players=%s"%(w[1],exp,w[3])); continue
         if w[1]=="drop":   # <player> drop <obj> x y z
             cmd(int(w[0]),wire.DROP_COMMAND,[wire.encode_drop(int(w[2]),[int(os.environ['HOME_ZONE']),0,1],[float(x) for x in w[3:6]]+[0.0,-0.382683,0.0,0.923880],0,None,0)]); continue

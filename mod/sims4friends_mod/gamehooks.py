@@ -32,6 +32,7 @@ def state():
             "hooks": set(),      # keys of the installed wrappers
             "pending": None,     # verdict of the command currently being dispatched
             "errors": {},        # key -> count
+            "missing": {},       # key -> why the wrapper could not be installed
             "rewraps": 0,
             "commands": {},      # console command name -> callable(args, connection)
             "registered": set(), # console commands already given to the game
@@ -64,6 +65,14 @@ def _hook_error(st, key):
             log.error("Hook '%s' was switched off after %d errors." % (key, count))
     except Exception:
         pass
+
+
+def hooks_state():
+    """For the test channel: "set" (wrappers in place), "missing" (key -> why one could not be put in place),
+    "errors" (key -> how often its own code failed), "active" (keys the runtime listens to just now)."""
+    st = state()
+    return {"set": sorted(st["hooks"]), "missing": dict(st["missing"]), "errors": dict(st["errors"]),
+            "active": sorted(st["handlers"])}
 
 
 # ------------------------------------------------------------------ installing
@@ -99,7 +108,9 @@ def _install(hooks):
         try:
             _wrap(key, _owner(module, owner), attr, factory)
             count += 1
+            state()["missing"].pop(key, None)
         except Exception as exc:
+            state()["missing"][key] = "%s: %s" % (type(exc).__name__, exc)
             if _throttle.ok(("hook", key)):
                 log.warn("Hook '%s' is missing, the game has changed (%s: %s)" % (key, type(exc).__name__, exc))
     return count
@@ -1276,6 +1287,32 @@ def queues(sim_ids=None):
             out[sim_id] = [[place, getattr(i, "guid64", None), getattr(i, "id", None), type(i).__name__]
                            for place, i in _interactions(sim)]
     return out
+
+
+def sims_there():
+    """[id, name, facts] of every Sim that is there, also hidden ones, for the test channel. facts: "household" (the
+    player's own), "hidden" (at work, in a rabbit hole), "in_save" (False: made since the game last loaded or saved),
+    "situations" (names of the situations it is in: a burglar, a walk-by, a maid).
+    VERIFIED in the scripts: PersistenceService.get_sim_proto_buff(sim_id) is None for a Sim the save data in
+    memory does not have (saving adds it: add_sim_proto_buff); GameObject._hidden_flags. ASSUMED (the name is in
+    the scripts, not read): SituationManager.get_situations_sim_is_in(sim)."""
+    import services
+    from objects import ALL_HIDDEN_REASONS
+    own = set(sim_id for sim_id, _name in household_sims())
+    persistence, situations = services.get_persistence_service(), services.get_zone_situation_manager()
+    out = []
+    for sim in services.sim_info_manager().instanced_sims_gen(allow_hidden_flags=ALL_HIDDEN_REASONS):
+        info = sim.sim_info
+        out.append([sim.id, ("%s %s" % (info.first_name, info.last_name)).strip(), {
+            "household": sim.id in own, "hidden": bool(getattr(sim, "_hidden_flags", 0)),
+            "in_save": persistence.get_sim_proto_buff(sim.id) is not None,
+            "situations": sorted(type(situation).__name__ for situation in situations.get_situations_sim_is_in(sim))}])
+    return sorted(out)
+
+
+def run_own(closure, args):
+    """Runs a command (command_closure) as the host player's own, as the console does."""
+    return closure(*args, _session_id=local_client().id)
 
 
 def interaction_sim(kinds):

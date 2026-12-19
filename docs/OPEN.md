@@ -131,16 +131,27 @@ In this order. After a test also change the table above, and the short list for 
    named no real difference and gave false alarms. Open:
    - False alarms after every change of the world: the watch names things in inventories as lacking at the player
      although both see the same (held side by side on Dec 18). The copy of the host's world brings inventories
-     another way than the player's table reads. The watch also keeps its starting point; it should take a new one in
-     every loaded world.
-   - The comparison does not see: colours, where Sims stand, their queues and needs, the place of things on
-     furniture, whose inventory something is in, photos, and whether the client draws what it was given.
+     another way than the player's table reads. The watch now takes a new starting point in every world, so they
+     no longer show as new differences; the table is still wrong there.
+   - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one
+     player gets alone (`replay_host.py --player`), queues in the comparison (nine comparisons in 75 seconds of
+     Sims acting by themselves, no false alarm). Unit tests only: `get hooks`, `get events` (`… listen`).
+   - The queue comparison names an entry the player was sent and never told to remove while the host's Sim has it no
+     more. It follows the messages, not the screen: “listen to joke” of Dec 18 (removal sent, the client kept it) it
+     would not have named. Read over the player's recordings of Dec 18 the table keeps entries of Sims that went
+     away or to work; whether the client keeps them too is open.
+   - Not built: asking the client itself what it shows (the queue's icons, whether a Sim is drawn). `native.py`
+     can call a function the program registered for its interface by name, but read from the running program
+     (Dec 19, texts of the shape `Word_Word` in its read-only data) the only such names are the 15 `MainMenu_…`
+     ones and those of the text input (`LangBar_`, `CandidateList_`, `StatusWindow_`): nothing for the queue, the
+     Sims' bar or what is drawn. Names of another shape were not looked for. This way does not lead there.
+   - The comparison does not see: colours, where Sims stand, their needs, the place of things on furniture, whose
+     inventory something is in, photos, and whether the client draws what it was given.
    - Places of objects with a routing component are left out (`gamehooks.walkers`, an attribute read from the scripts
      only), since one such object's place trailed far behind at the simulated players. Whether that is a gap in the
      sync is unsettled; when it shows again: `get objects <id>` at the host, `watch <id>` in `fakehost.py`.
    - A recording keeps the whole round, a file per loaded world in the mod folder that nobody removes (about 25 MB an
-     hour, stops at 512 MB). A player's file has to be sent by that player. Answers to one player only are in that
-     player's file alone.
+     hour, stops at 512 MB). A player's file has to be sent by that player.
    - A player's table is kept while the launcher or the connection is gone, but what the own game shows its client
      meanwhile is not in it (unit tests only).
    - `get objects` lists only what stands free in the world. “Alone” is what the launcher's list of players says;

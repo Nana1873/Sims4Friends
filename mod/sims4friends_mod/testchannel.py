@@ -14,18 +14,34 @@ translated.
     {"get": "queues", "ids": [..]}  -> "queues": sim id -> [place, kind, number, name] of what the Sim runs
                                        ("runs") and has queued ("queued"); kind as in a menu entry, number as in the queue messages. Without
                                        "ids" the household's Sims
+    {"get": "sims"}                 -> "sims": [id, name, facts] of every Sim that is there, also hidden ones;
+                                       facts: household, hidden, in_save (False: made since the last load or save),
+                                       situations
+    {"get": "hooks"}                -> "hooks": which of the mod's hooks into the game are set, which were missing
+                                       (with the reason), how often each failed, which are listened to
+    {"get": "events", "kinds": [..], "seconds": n}
+                                    -> for n seconds (at most EVENTS_MAX) the mod sends a frame without "id" for
+                                       each "command" (who, text), "window" (window: its kind, number, sims, players) and
+                                       "message" (to: a player's number or None for all, msg, bytes, ops) as
+                                       it happens: {"event": kind, ...}. No kinds: off. Costs in every tick,
+                                       so never on by itself
     {"get": "compare"}              -> host only: "players": name -> where what that player's client was given
                                        differs from the host's world, "same": nothing differs anywhere.
                                        Per player: "only_host" [id, definition], "only_player" [id],
                                        "place" [id, host's, player's], "money" [host's, player's],
+                                       "queue" [sim, number]: an entry in a Sim's queue the client still has
+                                       and the host's Sim neither runs nor has queued,
                                        "stream" (gaps, messages the client did not take, unread ones),
-                                       or "off" (that player's switch is off) or "error". Also "clock" and
-                                       "windows" as in the state.
+                                       or "off" (that player's switch is off) or "error". Also "zone", "clock"
+                                       and "windows" as in the state.
     {"do": "buy", "steps": [..]}    -> what a buy mode does (buying, moving, selling), steps as in
                                        wire.encode_buy; "done": what happened
+    {"do": "command", "text": ".."} -> a command of the game as the host player's own, as typed into the cheat
+                                       console (without the keyboard, and at once); "done": what it returned
 
 Reading always works, also in a round of real players. "do" changes the world,
-so only at a host and only while nobody else is in the session.
+so only at a host and only while nobody else is in the session, or the others
+are a test's script (Session.simulated).
 
 Looking back: a host with the switch on records its stream by itself as soon as a player is ready
 (sims4friends.record), so that after a fault nobody has to have started a recording first; a player records what
@@ -46,6 +62,12 @@ from . import wire
 
 COMPARE_WAIT = 5.0          # seconds the host waits for the players' answers to a comparison
 PLACE_TOLERANCE = 0.05      # places travel as 32 bit floats
+EVENTS = ("command", "window", "message")
+EVENTS_MAX = 300.0          # seconds a tool may have events sent
+UI_UPDATE = 16              # the operation that carries a message for the interface
+# VERIFIED on a player's recording of a round (18.12.): the kinds of UI_UPDATE (op field 3) about a Sim's queue.
+QUEUE_VIEW, QUEUE_ADD, QUEUE_UPDATE, QUEUE_REMOVE, QUEUE_EMPTY = 22, 23, 24, 25, 26
+QUEUE_OWN = 1 << 63         # entries the game makes up for the interface (routing: 2**64 - 2) have no interaction
 
 
 class Refused(Exception):
@@ -104,9 +126,41 @@ def changes(data):
             yield kind, obj_id, (_first(_first(op, 2), 3), place)
 
 
+def queue_changes(data):
+    """What one ViewUpdate says about the Sims' queues, in its order: (kind, sim id, numbers of the interactions).
+    VERIFIED on a player's recording of a round (18.12.), data = op field 2: EMPTY is field 1 the Sim; ADD and UPDATE
+    field 1 the Sim and field 2 the entries, each with its number in field 1; REMOVE field 1 the Sim and field 2 the
+    numbers, packed; VIEW (the whole queue anew, after EMPTY when a player gets ready) is all of ADD inside field 1."""
+    for op, _entry in pbwire.view_update_operations(data):
+        if pbwire.operation_type(op) != UI_UPDATE:
+            continue
+        kind, body = _first(op, 3), _first(op, 2)
+        if kind == QUEUE_VIEW:
+            body = _first(body, 1)
+        elif kind not in (QUEUE_ADD, QUEUE_UPDATE, QUEUE_REMOVE, QUEUE_EMPTY):
+            continue
+        numbers = []
+        for number, wire_type, value, _start, _end in pbwire.fields(body or b""):
+            if number != 2:
+                continue
+            if kind != QUEUE_REMOVE:
+                numbers.append(_first(value, 1))
+            elif wire_type == pbwire.WT_VARINT:
+                numbers.append(value)
+            else:
+                packed, pos = bytes(value), 0
+                while pos < len(packed):
+                    found, pos = pbwire.read_varint(packed, pos)
+                    numbers.append(found)
+        yield kind, _first(body, 1), numbers
+
+
 class Shown(object):
     """Player role: what this game's client was given to show, object id -> place ([x, y, z], None on or in
-    something), and the money. Starts with the own world when "ready" goes to the host (view: gamehooks.world_snapshot
+    something), the money, and the entries in the Sims' queues (queues: sim id -> numbers; the own game's for the
+    household until the host empties and sends them, which it does when this player gets ready). It follows the
+    messages, not the screen: an entry the client keeps although its removal came is not in it. Starts with the own
+    world when "ready" goes to the host (view: gamehooks.world_snapshot
     of that moment), from then on follows what the host sends. Objects are all the client has: also what is in
     inventories and the props Sims hold (gamehooks.objects_shown)."""
 
@@ -116,6 +170,7 @@ class Shown(object):
             self.places[thing[0]] = thing[3][1][:3]
         self.money = view.get("money")
         self.household = view.get("household")      # whose money that is
+        self.queues = dict((sim_id, set(entry[2] for entry in entries)) for sim_id, entries in hooks.queues().items())
         self.unread = 0             # messages of the host this table could not follow
 
     def note(self, data):
@@ -131,6 +186,13 @@ class Shown(object):
                     self.places[obj_id] = value[1]
                 elif obj_id in self.places:
                     self.places[obj_id] = value
+            for kind, sim_id, numbers in queue_changes(data):
+                if kind in (QUEUE_VIEW, QUEUE_EMPTY):
+                    self.queues[sim_id] = set(numbers)
+                elif kind == QUEUE_REMOVE:
+                    self.queues.setdefault(sim_id, set()).difference_update(numbers)
+                else:
+                    self.queues.setdefault(sim_id, set()).update(numbers)
         except Exception:           # never in the way of the message itself (ClientCtl._play)
             self.unread += 1
 
@@ -139,12 +201,23 @@ class Shown(object):
             self.places.pop(obj_id, None)
 
 
+def tell(rt, kind, **fields):
+    """Something happened that a tool may have asked to be told (get events): a frame to the launcher, if so."""
+    if rt.events is None or kind not in rt.events[0]:
+        return
+    if rt.clock() > rt.events[1]:
+        rt.events = None
+        return
+    rt.link.send(proto.json_frame(proto.KIND_TEST, dict(fields, event=kind)))
+
+
 def seen(rt):
     """Player role: the answer to the host's "look" (the fields of the control message "seen")."""
     shown = rt.client.shown
     if shown is None:
         return {"off": True}
     return {"objects": [[obj_id, shown.places[obj_id]] for obj_id in sorted(shown.places)], "money": shown.money,
+            "queues": [[sim_id, sorted(numbers)] for sim_id, numbers in sorted(shown.queues.items()) if numbers],
             "stream": {"gaps": rt.stats["stream_gaps"], "not_taken": rt.stats["inject_failed"],
                        "unread": shown.unread}}
 
@@ -171,6 +244,10 @@ def _differences(mine, theirs):
         out["place"] = moved
     if mine["money"] is not None and theirs.get("money") is not None and mine["money"] != theirs["money"]:
         out["money"] = [mine["money"], theirs["money"]]
+    left = [[sim_id, number] for sim_id, numbers in theirs.get("queues") or () for number in numbers
+            if number < QUEUE_OWN and number not in mine["queues"].get(sim_id, (number,))]
+    if left:
+        out["queue"] = left
     stream = dict((key, value) for key, value in (theirs.get("stream") or {}).items() if value)
     if stream:
         out["stream"] = stream
@@ -187,9 +264,10 @@ def _objects(rt, ids=None):
 
 
 def _holding(rt):
-    """Host role: what can hold a round up: whether the clock runs, and the game's questions still open."""
+    """Host role: the world, and what can hold a round up: whether the clock runs, and the game's questions still
+    open."""
     names = rt.host.names
-    return {"clock": bool(rt.hooks.clock_running()),
+    return {"zone": rt.zone_id, "clock": bool(rt.hooks.clock_running()),
             "windows": [[str(number), window.kind, sorted(names.get(player, str(player)) for player in window.players)]
                         for number, window in sorted(rt.host.open_windows.items(), key=lambda item: str(item[0]))]}
 
@@ -213,7 +291,9 @@ def _compare(rt, request_id):
     walkers = rt.hooks.walkers()
     mine = {"ids": set(rt.hooks.objects_shown()),
             "things": dict((thing[0], thing) for thing in _objects(rt) if thing[0] not in walkers),
-            "money": rt.hooks.world_snapshot().get("money")}
+            "money": rt.hooks.world_snapshot().get("money"),
+            "queues": dict((sim_id, set(entry[2] for entry in entries))
+                           for sim_id, entries in rt.hooks.queues().items())}
     rt.compare = {"id": request_id, "number": rt.stats["compares"], "mine": mine, "waiting": waiting, "players": {},
                   "deadline": rt.clock() + COMPARE_WAIT}
     for peer_id in sorted(waiting):
@@ -301,6 +381,19 @@ def _get(rt, request, request_id):
         ids = request.get("ids")
         found = rt.hooks.queues(None if ids is None else [int(i) for i in ids])
         return {"queues": dict((str(sim_id), entries) for sim_id, entries in found.items())}
+    if what == "hooks":
+        return {"hooks": rt.hooks.hooks_state()}
+    if what == "events":
+        kinds = [str(kind) for kind in request.get("kinds") or ()]
+        unknown = [kind for kind in kinds if kind not in EVENTS]
+        if unknown:
+            raise Refused("unknown events: %s (there are %s)" % (", ".join(unknown), ", ".join(EVENTS)))
+        seconds = min(float(request.get("seconds") or 30.0), EVENTS_MAX)
+        rt.events = (frozenset(kinds), rt.clock() + seconds) if kinds else None
+        return {"events": kinds, "seconds": seconds if kinds else 0}
+    if what == "sims":
+        _in_world(rt)
+        return {"sims": rt.hooks.sims_there()}
     if what == "compare":
         return _compare(rt, request_id)
     raise Refused("unknown request: get %s" % (what,))
@@ -308,14 +401,21 @@ def _get(rt, request, request_id):
 
 def _do(rt, request):
     what = request.get("do")
-    if what != "buy":
+    if what not in ("buy", "command"):
         raise Refused("unknown request: do %s" % (what,))
     _in_world(rt)
     if rt.role != proto.ROLE_HOST:
         raise Refused("read only, this game is not the host")
     others = [peer.name for peer in rt.session.peers if peer.id != rt.my_id()]
-    if others:
+    if others and not rt.session.simulated:
         raise Refused("read only, others are in the session: %s" % ", ".join(others))
+    if what == "command":
+        words = str(request.get("text") or "").split()
+        closure = rt.hooks.command_closure(words[0], rt.clock()) if words else None
+        if closure is None:
+            raise Refused("unknown command: %s" % " ".join(words[:1]))
+        log.info("Test channel: command: %s" % " ".join(words))
+        return {"done": repr(rt.hooks.run_own(closure, words[1:]))}
     steps = wire.decode_buy([wire.encode_buy(request.get("steps"))])
     done = rt.hooks.buy_closure(steps)()
     log.info("Test channel: buy mode: %s" % done)

@@ -1,12 +1,14 @@
-# testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get compare | do buy '<steps as JSON>'
-#                                    | watch [seconds] [file]
+# testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get sims | get hooks | get compare | do buy '<steps as JSON>' | do command '<text>'
+#                                    | watch [seconds] [file] | listen <seconds> [command] [window] [message]
 # Asks the running game through the launcher (mod/sims4friends_mod/testchannel.py). The launcher's test channel has
 # to be on (its settings, or SIMS4FRIENDS_TEST_CHANNEL=1). Prints the answer as JSON; exit code 1 if it is an error.
 # watch: at the host, compares every [seconds] (20) until it is stopped and prints one line with the time when host
 # and players drift apart, when the clock stops or goes on and when the game's open questions change, also into [file]. What differs at the first comparison is the starting point (every game
 # numbers what it makes itself); a difference counts when two comparisons in a row show it, since the question can
 # overtake the stream. Only one tool can be signed in at a launcher: a second one cuts the watch off, it signs in
-# again. Also a module: Channel.
+# again. listen: for <seconds> (at most 300) prints what the game does as it happens, one line each: commands (the
+# host's own and the players'), windows and who gets them, messages sent (to all or to one player, with their
+# operations); without kinds all three. Also a module: Channel.
 import json, os, socket, sys, time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "mod"))
@@ -39,6 +41,22 @@ class Channel(object):
                 if kind == proto.KIND_TEST and proto.parse_json(payload, "Test").get("id") == self.seq:
                     return proto.parse_json(payload, "Test")
 
+    def listen(self, seconds, kinds):
+        """Has events sent for so long and yields them as they come."""
+        answer = self.done(get="events", kinds=list(kinds), seconds=seconds)
+        until = time.time() + answer["seconds"]
+        self.sock.settimeout(1.0)
+        while time.time() < until:
+            try:
+                data = self.sock.recv(65536)
+            except socket.timeout:
+                continue
+            if not data:
+                return
+            for kind, payload in self.reader.feed(data):
+                if kind == proto.KIND_TEST and "event" in proto.parse_json(payload, "Test"):
+                    yield proto.parse_json(payload, "Test")
+
     def done(self, **request):
         """As ask, but an error ends the program."""
         answer = self.ask(**request)
@@ -57,6 +75,9 @@ def findings(players):
             out[(name, "extra", obj_id)] = "%s has object %d, the host has not" % (name, obj_id)
         for obj_id, here, there in found.get("place", ()):
             out[(name, "place", obj_id)] = "%s has object %d at %s, the host at %s" % (name, obj_id, there, here)
+        for sim_id, number in found.get("queue", ()):
+            out[(name, "queue", sim_id, number)] = "%s still has entry %d in the queue of Sim %d, the host has not" % (
+                name, number, sim_id)
         if "money" in found:
             out[(name, "money")] = "%s has money %s, the host %s" % (name, found["money"][1], found["money"][0])
         if "stream" in found:
@@ -79,7 +100,7 @@ def watch(config, every, path):
                 handle.write(line + "\n")
 
     channel = start = before = None     # start: what differed at the first comparison; before: at the last one
-    told, state, holding = {}, None, None       # told: the differences reported and not gone yet
+    told, state, holding, zone = {}, None, None, None       # told: the differences reported and not gone yet
     while True:
         try:
             channel = channel or Channel(config)
@@ -92,6 +113,10 @@ def watch(config, every, path):
             say("not compared: %s" % now if "error" in answer else
                 "compared with %s%s" % (", ".join(sorted(answer["players"])) or "nobody", now and " (%s)" % now))
         if "error" not in answer:
+            if answer.get("zone") != zone:      # another world: every game made its own objects anew when loading
+                if zone is not None:
+                    say("another world (zone %s): what differs now is the new starting point" % answer.get("zone"))
+                zone, start, before, told = answer.get("zone"), None, None, {}
             held = "the clock %s, open questions: %s" % ("runs" if answer.get("clock") else "STANDS", ", ".join(
                 "no. %s (%s) for %s" % (number, kind, "/".join(players))
                 for number, kind, players in answer.get("windows", ())) or "none")
@@ -127,10 +152,16 @@ if __name__ == "__main__":
             watch(sys.argv[1], float(sys.argv[3]) if sys.argv[3:] else 20.0, sys.argv[4] if sys.argv[4:] else None)
         except KeyboardInterrupt:
             sys.exit(0)
+    if sys.argv[2:3] == ["listen"] and sys.argv[3:]:
+        for event in Channel(sys.argv[1]).listen(float(sys.argv[3]), sys.argv[4:] or ("command", "window", "message")):
+            print(time.strftime("%H:%M:%S"), event.pop("event"), json.dumps(event, sort_keys=True)); sys.stdout.flush()
+        sys.exit(0)
     if len(sys.argv) < 4 or sys.argv[2] not in ("get", "do"):
-        sys.exit("usage: testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get compare | do buy '<steps as JSON>' | watch [seconds] [file]")
+        sys.exit("usage: testchannel.py <sims4friends.json> get state | get objects [id ...] | get queues [sim id ...] | get sims | get hooks | get compare | do buy '<steps as JSON>' | do command '<text>' | watch [seconds] [file]")
     request = {sys.argv[2]: sys.argv[3]}
-    if sys.argv[2] == "do":
+    if sys.argv[2:4] == ["do", "command"]:
+        request["text"] = sys.argv[4]
+    elif sys.argv[2] == "do":
         request["steps"] = json.loads(sys.argv[4])
     elif sys.argv[4:]:
         request["ids"] = [int(i) for i in sys.argv[4:]]

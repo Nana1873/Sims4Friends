@@ -101,10 +101,14 @@ bash tools/gametest/channel_test.sh
   each step where it stands and how much money there is. Exit code 1 if something differs.
 - By hand, while such a launcher runs: `python -B tools/gametest/testchannel.py
   "<Mods>/Sims4Friends/sims4friends.json" get state`, `get objects [id ...]`, `get queues [sim id ...]` (what each Sim
-  runs and has queued), `get compare`, `do buy '<steps as JSON>'`. Reading works in every session; `do` only while
-  nobody else is in it (`ARCHITECTURE.md`, “Test channel”).
+  runs and has queued), `get sims` (who is there, also hidden; made since loading?; situations), `get hooks` (which hooks are set, which
+  were missing, how often each failed), `get compare`,
+  `do buy '<steps as JSON>'`, `do command '<text>'` (a cheat without the keyboard). Reading works in every session;
+  `do` only while nobody else is in it or the others are `fakehost.py … tables` (`ARCHITECTURE.md`, “Test channel”).
+- `… listen <seconds> [command] [window] [message]` prints for that long what the game does as it happens: every
+  command, every window and who gets it, every message sent and whether it went to all or to one player.
 - `get compare` at the host of a round names per player what differs: `only_host` (id, definition), `only_player`,
-  `place` (id, the host's, the player's), `money`, `stream`; `off` for a player whose launcher runs without the switch.
+  `place` (id, the host's, the player's), `money`, `queue` (Sim, entry the player still has), `stream`; `off` for a player whose launcher runs without the switch.
   Ask twice if something was just moving.
 - `bash tools/gametest/compare_test.sh`: the game as host with the two simulated players, which keep a real player's
   table (`fakehost.py … tables`: started with the host's world, then fed by the stream; a tool may sign in beside

@@ -49,6 +49,20 @@ def money(amount, household=4242):
     return pbwire.build_view_update(7, household, pbwire.SET_MONEY, pbwire.varint_field(1, amount) + pbwire.varint_field(2, 5))
 
 
+def queue(kind, sim_id, *numbers):
+    """A message about a Sim's queue as the game sends it (see testchannel.queue_changes)."""
+    if kind == testchannel.QUEUE_REMOVE:
+        entries = pbwire.bytes_field(2, b"".join(pbwire.write_varint(number) for number in numbers))
+    else:
+        entries = b"".join(pbwire.bytes_field(2, pbwire.varint_field(1, number)) for number in numbers)
+    body = pbwire.varint_field(1, sim_id) + entries
+    if kind == testchannel.QUEUE_VIEW:
+        body = pbwire.bytes_field(1, body)
+    operation = pbwire.varint_field(1, testchannel.UI_UPDATE) + pbwire.bytes_field(2, body) + pbwire.varint_field(3, kind)
+    target = pbwire.bytes_field(1, pbwire.varint_field(1, pbwire.MGR_OBJECT) + pbwire.varint_field(2, sim_id))
+    return pbwire.bytes_field(1, target + pbwire.bytes_field(2, pbwire.bytes_field(1, operation)))
+
+
 class ChannelCase(test_roles.GameCase):
     def setUp(self):
         super().setUp()
@@ -113,6 +127,7 @@ class CompareTest(ChannelCase):
         self.fake.funds = 840
         self.fake.things[502].routing_component = object()      # walks by itself: its place is not compared
         self.fake.things[502].location = self.fake.things[777].location
+        self.fake.client.selectable_sims[0].queue = Queue([types.SimpleNamespace(guid64=13378, id=7)])
         self.assertEqual(self.send(id=5, get="compare"), [])                  # the players are asked first
         asked = self.link.controls(kind="look")
         self.assertEqual([peer for peer, _m in asked], [1, 2])
@@ -120,16 +135,18 @@ class CompareTest(ChannelCase):
         self.assertIn("a comparison is running", self.ask(get="compare")["error"])
         same = {"objects": [[501, None], [502, [9.0, 9.0, 9.0]], [503, None], [601, None], [777, [2.0, 0.0, 3.0000001]]],
                 "money": 840,
+                "queues": [[100, [7, 2 ** 64 - 2]], [999, [5]]],      # the routing entry and a Sim not asked about
                 "stream": {"gaps": 0, "not_taken": 0, "unread": 0}}
         self.link.control(1, "seen", id=number, **same)
         self.assertEqual(self.answers(), [])                                  # Cem has not answered yet
         self.link.control(2, "seen", id=number - 1, objects=[], money=1)      # an old answer does not count
         self.link.control(2, "seen", id=number, objects=[[501, None], [777, [2.0, 0.0, 9.0]], [888, None]],
-                          money=1000, stream={"gaps": 1, "not_taken": 0, "unread": 0})
+                          money=1000, queues=[[100, [7, 8]]], stream={"gaps": 1, "not_taken": 0, "unread": 0})
         answer, = self.answers()
-        self.assertEqual(answer, {"id": 5, "same": False, "clock": True, "windows": [], "players": {"Ben": {}, "Cem": {
+        self.assertEqual(answer, {"id": 5, "same": False, "zone": 77, "clock": True, "windows": [], "players": {"Ben": {}, "Cem": {
             "only_host": [[502, None], [503, None], [601, None]], "only_player": [888],
-            "place": [[777, [2.0, 0.0, 3.0], [2.0, 0.0, 9.0]]], "money": [840, 1000], "stream": {"gaps": 1}}}})
+            "place": [[777, [2.0, 0.0, 3.0], [2.0, 0.0, 9.0]]], "money": [840, 1000], "queue": [[100, 8]],
+            "stream": {"gaps": 1}}}})
 
     def test_the_host_records_by_itself_once_a_player_is_ready(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -143,6 +160,40 @@ class CompareTest(ChannelCase):
                     for _msg_id, data in records for kind, obj_id, value in testchannel.changes(data)
                     if kind == pbwire.OBJECT_CREATE]
         self.assertEqual(made, [(777, (443087, [2.0, 0.0, 3.0]))])
+
+    def test_a_tool_has_told_for_a_while_what_happens_and_reads_the_state_of_the_hooks(self):
+        self.become_host()
+        hooks = self.ask(get="hooks")["hooks"]
+        self.assertIn("parse_args", hooks["set"])
+        self.assertIn("parse_args", hooks["active"])
+        self.assertEqual((hooks["missing"], hooks["errors"]), ({}, {}))
+        self.rt.hooks._install([("gone", "no.such.module", "", "f", None)])     # a hook a game patch took away
+        self.rt.hooks._hook_error(self.rt.hooks.state(), "social_wait")
+        hooks = self.ask(get="hooks")["hooks"]
+        self.assertIn("ModuleNotFoundError", hooks["missing"].pop("gone"))
+        self.assertEqual((hooks["missing"], hooks["errors"]), ({}, {"social_wait": 1}))
+        self.rt.hooks.state()["missing"].clear()
+        self.rt.hooks.state()["errors"].clear()
+
+        self.assertIn("unknown events: dreams", self.ask(get="events", kinds=["dreams"])["error"])
+        self.assertEqual(self.ask(id=3, get="events", kinds=["command", "message", "window"], seconds=9999),
+                         {"id": 3, "events": ["command", "message", "window"], "seconds": testchannel.EVENTS_MAX})
+        self.link.game(2, proto.CH_COMMAND, wire.encode_command(1, "interactions.choices", ("555",)))
+        self.fake.tick()
+        self.fake.game_send(40, b"dialog")
+        self.fake.tick()
+        events = [answer for answer in self.answers() if "event" in answer]
+        self.assertIn({"event": "command", "who": "Cem", "text": "interactions.choices 555"}, events)
+        self.assertIn({"event": "message", "to": 2, "msg": test_roles.PIE, "bytes": 7, "ops": []}, events)   # to Cem alone
+        self.assertIn({"event": "message", "to": None, "msg": 40, "bytes": 6, "ops": []}, events)
+        self.now += testchannel.EVENTS_MAX + 1                                  # over by itself
+        self.fake.game_send(40, b"dialog")
+        self.fake.tick()
+        self.assertEqual(self.answers(), [])
+        self.assertIsNone(self.rt.events)
+        self.ask(get="events", kinds=["message"])
+        self.assertEqual(self.ask(get="events"), {"id": None, "events": [], "seconds": 0})      # off on request
+        self.assertIsNone(self.rt.events)
 
     def test_who_has_the_switch_off_or_does_not_answer_is_named(self):
         self.become_host()
@@ -162,7 +213,7 @@ class CompareTest(ChannelCase):
         self.link.session("host", 0, [(0, "Hanna")], test_channel=True)
         self.fake.tick()
         self.fake.finish_loading()
-        self.assertEqual(self.ask(id=1, get="compare"), {"id": 1, "players": {}, "same": True, "clock": True, "windows": []})
+        self.assertEqual(self.ask(id=1, get="compare"), {"id": 1, "players": {}, "same": True, "zone": 77, "clock": True, "windows": []})
         self.link.session("client", 2, [(0, "Hanna"), (2, "Cem")], test_channel=True)
         self.fake.tick()
         self.assertIn("only the host compares", self.ask(get="compare")["error"])
@@ -194,6 +245,7 @@ class ShownTest(ChannelCase):
         return message
 
     def test_the_table_starts_with_the_own_world_and_follows_the_hosts_stream(self):
+        self.fake.client.selectable_sims[1].queue = Queue([types.SimpleNamespace(guid64=1, id=5)])
         self.become_client()
         self.assertEqual(self.seen()["objects"], [[501, None], [502, None], [503, None], [601, None]])
         self.stream(created(777, 443087, 2.0, 0.0, 3.0), deleted(502), deleted(503, manager=7), money(840),
@@ -211,6 +263,14 @@ class ShownTest(ChannelCase):
         seen = self.seen()
         self.assertEqual((seen["objects"][3], seen["stream"]["unread"]), ([777, [6.0, 0.0, 3.0]], 1))
         self.assertIn((1, test_roles.VIEW, b"\x0a\x05broken"), self.fake.sent)  # and still goes to the client
+        view, add, update, remove, empty = (testchannel.QUEUE_VIEW, testchannel.QUEUE_ADD, testchannel.QUEUE_UPDATE,
+                                            testchannel.QUEUE_REMOVE, testchannel.QUEUE_EMPTY)
+        self.assertEqual(seen["queues"], [[101, [5]]])                         # the own game's until the host sends it
+        self.stream(queue(empty, 101), queue(view, 101, 7, 8), queue(add, 102, 9), queue(update, 102, 9),
+                    queue(add, 101, 2 ** 64 - 2), queue(remove, 101, 8, 2 ** 64 - 2), queue(add, 103, 4))
+        self.assertEqual(self.seen()["queues"], [[101, [7]], [102, [9]], [103, [4]]])
+        self.stream(queue(empty, 102), queue(remove, 103, 4))
+        self.assertEqual(self.seen()["queues"], [[101, [7]]])
         self.rt.client._lend([], [501])                 # what the mod itself takes from the client's screen
         self.assertEqual([obj_id for obj_id, _place in self.seen()["objects"]], [503, 601, 777])
         self.stream(created(501, 1, 0.0, 0.0, 0.0))
@@ -327,6 +387,27 @@ class TestChannelTest(ChannelCase):
         self.assertIn("read only, others are in the session: Ben", self.ask(do="buy", steps=ARMCHAIR)["error"])
         self.assertEqual(self.fake.buy_calls, [])
         self.assertEqual(self.ask(get="state")["money"], 1000)
+        self.assertIn("read only", self.ask(do="command", text="sims.modify_in_cas")["error"])
+        self.link.session("host", 0, [(0, "Hanna"), (1, "Ben")], test_channel=True, simulated=True)   # a test's script
+        self.fake.tick()
+        self.assertNotIn("error", self.ask(do="buy", steps=[["funds", -10, 5]]))
+        self.assertEqual(self.ask(get="state")["money"], 990)
+
+    def test_a_tool_runs_a_command_as_the_host_players_own_and_reads_which_sims_are_there(self):
+        self.load([(0, "Hanna")])
+        self.assertEqual(self.ask(do="command", text="sims.modify_gender_in_cas 139512"), {"id": None, "done": "None"})
+        self.assertEqual(self.fake.executed[-1][:2], ("sims.modify_gender_in_cas", ("139512",)))
+        self.assertIn("unknown command: no.such", self.ask(do="command", text="no.such 1")["error"])
+        self.assertIn("unknown command", self.ask(do="command")["error"])
+        sims = self.fake.client.selectable_sims
+        sims[1].hidden = True
+        sims[2].situations = [types.SimpleNamespace()]
+        self.fake.sims_made.add(sims[2].sim_id)
+        there = dict((sim_id, facts) for sim_id, _name, facts in self.ask(get="sims")["sims"])
+        self.assertEqual(self.ask(get="sims")["sims"][0][:2], [100, "Sim0 Test"])
+        self.assertEqual(there[101], {"household": True, "hidden": True, "in_save": True, "situations": []})
+        self.assertEqual(there[102], {"household": True, "hidden": False, "in_save": False,
+                                      "situations": ["SimpleNamespace"]})
 
     def test_a_player_only_reads_and_without_a_world_there_is_little_to_read(self):
         self.assertEqual(self.send(get="state"), [])                       # no launcher with the switch on

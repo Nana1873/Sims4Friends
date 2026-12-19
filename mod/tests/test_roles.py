@@ -3572,7 +3572,7 @@ class RecordTest(GameCase):
         self.assertEqual(self.rt.host.pending, [])
         self.assertEqual(len(record.read(self.path).batches), 2)
 
-    def test_private_replies_are_not_recorded(self):
+    def test_what_one_player_gets_alone_is_recorded_with_the_player(self):
         self.host(HostTest.PEERS[:3])
         for peer in (1, 2):
             save = {"guid": 1234, "slot_id": 1, "slot_name": "Slot_00000001", "zone": 77}
@@ -3588,6 +3588,10 @@ class RecordTest(GameCase):
         mine = [wire.decode_batch(d)[1] for _p, _c, d in self.link.take(proto.CH_STREAM, 2)]
         self.assertEqual(mine, [[(PIE, b"pie:555")], [(40, b"dialog")]])
         self.assertEqual([records for _ms, _seq, records in record.read(self.path).batches], [[(40, b"dialog")]])
+        self.assertEqual([(player, records) for _ms, player, records in record.read(self.path).alone],
+                         [(2, [(PIE, b"pie:555")])])
+        for player, got in ((2, mine), (1, [[(40, b"dialog")]])):     # played back: what that player got, in its order
+            self.assertEqual([records for _ms, _seq, records in record.read(self.path, player).batches], got)
 
     def test_only_the_host_records_and_only_in_a_world(self):
         self.assertIn("only works at the host", self.console("on"))

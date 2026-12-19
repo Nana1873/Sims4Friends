@@ -5,6 +5,7 @@
 # With ids: everything about these objects, also the operations nobody reads yet (as "op <number>").
 # --log: the host's lines about commands and buy modes of the players and its own, in between, to see from whom a
 # change came; with ids only the lines that name one of them.
+# What the host sent to one player alone is marked "(to player <number> alone)".
 # Times are the host PC's clock, as in its log and in the lines of "testchannel.py watch".
 import datetime, re, sys
 sys.dont_write_bytecode = True
@@ -18,26 +19,32 @@ READ = {pbwire.OBJECT_CREATE: "made", pbwire.OBJECT_DELETE: "removed", pbwire.SE
 def lines(recording, ids, moves):
     """(time, text) of what the recording says, in its order."""
     started = datetime.datetime.strptime(recording.meta["started"], "%Y-%m-%d %H:%M:%S")
-    for millis, _seq, records in recording.batches:
+    shared = [(millis, None, records) for millis, _seq, records in recording.batches]
+    for millis, player, records in shared + recording.alone:
         when = started + datetime.timedelta(milliseconds=millis)
         for msg_id, data in records:
-            if msg_id != gamehooks.ids().view_update:
-                continue
-            for kind, obj_id, value in testchannel.changes(data):
-                if kind == pbwire.SET_MONEY:
-                    if not ids:
-                        yield when, "money %s (household %s)" % (value, obj_id)
-                elif obj_id in ids if ids else (moves or kind != pbwire.SET_LOCATION):
-                    yield when, "object %d %s%s" % (obj_id, READ[kind], {
-                        pbwire.OBJECT_CREATE: lambda: " (definition %s) at %s" % value,
-                        pbwire.SET_LOCATION: lambda: " %s" % (value or "on or in something",),
-                    }.get(kind, lambda: "")())
-            if ids:
-                for op, entry in pbwire.view_update_operations(data):
-                    target = pbwire.entry_target(entry)
-                    if target[1] in ids and (target[0] != pbwire.MGR_OBJECT or pbwire.operation_type(op) not in READ):
-                        yield when, "object %d op %d (manager %s, %d bytes)" % (
-                            target[1], pbwire.operation_type(op), target[0], len(bytes(op)))
+            if msg_id == gamehooks.ids().view_update:
+                for text in update(data, ids, moves):
+                    yield when, text if player is None else "%s (to player %d alone)" % (text, player)
+
+
+def update(data, ids, moves):
+    """What one ViewUpdate says, as texts."""
+    for kind, obj_id, value in testchannel.changes(data):
+        if kind == pbwire.SET_MONEY:
+            if not ids:
+                yield "money %s (household %s)" % (value, obj_id)
+        elif obj_id in ids if ids else (moves or kind != pbwire.SET_LOCATION):
+            yield "object %d %s%s" % (obj_id, READ[kind], {
+                pbwire.OBJECT_CREATE: lambda: " (definition %s) at %s" % value,
+                pbwire.SET_LOCATION: lambda: " %s" % (value or "on or in something",),
+            }.get(kind, lambda: "")())
+    if ids:
+        for op, entry in pbwire.view_update_operations(data):
+            target = pbwire.entry_target(entry)
+            if target[1] in ids and (target[0] != pbwire.MGR_OBJECT or pbwire.operation_type(op) not in READ):
+                yield "object %d op %d (manager %s, %d bytes)" % (
+                    target[1], pbwire.operation_type(op), target[0], len(bytes(op)))
 
 
 def commands(path):

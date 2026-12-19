@@ -337,15 +337,20 @@ and pictures.
   launcher passes its `Test` frames to the mod and the answers back, nothing else (`ipc.rs`), and tells the mod of the
   switch (`Session.test_channel`). A tool never talks to another PC.
 - The mod answers in `testchannel.py` (the requests are listed at its top). Reading always works: the state (money,
-  time, Sims) and the objects with their places.
+  time, Sims), the objects with their places, what each Sim runs and has queued, which Sims are there, and the
+  state of the mod's hooks into the game. On request and for a limited time the mod also tells the tool what happens
+  as it happens (`get events`: commands, windows, messages sent and to whom); never by itself, it costs in every
+  tick.
 - **Watching** is the tool asking `get compare` again and again (`testchannel.py … watch`); the mod knows nothing of
   it. **Looking back** is the recording of `sims4friends.record`: a host with the switch on starts it by itself when
-  the first player is ready, a player records what is played into its client, and `tools/gametest/lookback.py`
+  the first player is ready (what all get and, marked with the player, what one gets alone), a player records what
+  is played into its client, and `tools/gametest/lookback.py`
   reads both with the reader of the player's table (`testchannel.changes`). State and comparison at a host also say
   whether the clock runs and which questions of the game are open.
 - **Comparing** (`get compare`, at the host): the host asks every ready player through the control messages `look` and
   `seen`, as far as that player has the switch on, and names what differs from its own world: objects only one side
-  has, other places, other money, and faults in that player's stream. Objects are all a client has: what stands in
+  has, other places, other money, entries in a Sim's queue the client still has and the host's Sim has not, and faults
+  in that player's stream. Objects are all a client has: what stands in
   the world, what is in inventories and the props Sims hold (`gamehooks.objects_shown`). Places count for what stands
   free and does not walk by itself (`gamehooks.walkers`).
 - A player's own world stands still during a round, and its money and places are from before; what the player sees is

@@ -333,6 +333,8 @@ def parse_args(argv):
     parser.add_argument("--port", type=int, help="IPC port (instead of the one in sims4friends.json)")
     parser.add_argument("--token", help="token (instead of the one in sims4friends.json)")
     parser.add_argument("--record", required=True, help="recording (sims4friends_record-<time>.bin)")
+    parser.add_argument("--player", type=int, help="play what this player of the recorded round got: "
+                        "the shared stream and what the host sent to it alone (a host's recording)")
     parser.add_argument("--speed", type=float, default=1.0, help="speed factor, e.g. 2 = twice as fast")
     parser.add_argument("--any-save", action="store_true",
                         help="play even if another save or another lot is loaded")
@@ -362,7 +364,7 @@ def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     log = Log(args.log)
     try:
-        recording = record.read(args.record)
+        recording = record.read(args.record, args.player)
     except (OSError, record.RecordError, proto.ProtoError) as exc:
         log("Recording unreadable: %s" % exc)
         return 2
