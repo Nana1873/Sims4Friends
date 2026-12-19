@@ -1349,6 +1349,36 @@ def resend_interface():
     client.send_selectable_sims_update()
 
 
+class _Gone(object):
+    """Stands for an interaction that is no more, for the game's remove message."""
+    display_name = ""
+
+    def __init__(self, number):
+        self.interaction_id = number
+
+
+def forget_interaction(sim_id, number):
+    """Host role: if the Sim has no interaction with this number (any more), sends
+    the game's own "remove it from the queue" for it -> whether it did. The
+    caller decides who gets it.
+    Seen with real players: a player's game kept an entry the host had removed
+    13 s before; its click on the entry's X then stayed without an answer for
+    good. VERIFIED: the game's cancel (interaction_commands.cancel_common)
+    looks with find_interaction_by_id and find_continuation_by_id and sends no
+    queue message when both find nothing; _build_interactions_remove_msg reads
+    only interaction_id (and display_name for its log) of what it is given."""
+    import services
+    from interactions import interaction_messages
+    from objects import ALL_HIDDEN_REASONS
+    sim_info = services.sim_info_manager().get(sim_id)
+    sim = sim_info.get_sim_instance(allow_hidden_flags=ALL_HIDDEN_REASONS) if sim_info is not None else None
+    if sim is None or sim.find_interaction_by_id(number) is not None \
+            or sim.find_continuation_by_id(number) is not None:
+        return False
+    interaction_messages.send_interactions_remove_msg(sim, [_Gone(number)], immediate=True)
+    return True
+
+
 def show_to_host_player(msg_id, data):
     """Host role: hands a message that was routed elsewhere to this player after all."""
     client_id = local_client_id()

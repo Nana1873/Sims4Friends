@@ -108,6 +108,12 @@ class SimInfo(object):
         self.si_state, self.queue = [], []     # what the Sim runs and has queued
         self.ui_manager = types.SimpleNamespace(refresh_ui_data=lambda: None)     # see interface()
 
+    def find_interaction_by_id(self, number):
+        return next((i for i in self.si_state + list(self.queue) if getattr(i, "id", None) == number), None)
+
+    def find_continuation_by_id(self, number):
+        return None
+
     @property
     def _hidden_flags(self):
         return 1 if self.hidden else 0
@@ -584,6 +590,8 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     interactions = types.ModuleType("interactions")
     interactions.interaction_messages = types.ModuleType("interactions.interaction_messages")
     interactions.interaction_messages.send_interactions_removeall_msg = lambda sim, immediate=False: None
+    interactions.interaction_messages.send_interactions_remove_msg = lambda sim, gone, immediate=False: fake.game_send(
+        25, b"remove %d from %d" % (gone[0].interaction_id, sim.id))
 
     def interface(update):
         """From now on the game answers when the queues and the sim bar are asked for."""
@@ -972,6 +980,10 @@ def install(sim_count=4, zone_id=77, save_guid=1234, slot_name="Slot_00000001"):
     @Command("sims.modify_gender_in_cas", command_type=CommandType.Live)
     def modify_gender_in_cas(_interaction_id=None, opt_sim=None, _connection=None):
         record("sims.modify_gender_in_cas")(_interaction_id)
+
+    @Command("interactions.cancel_si", command_type=CommandType.Live)
+    def cancel_si(number=None, handle=None, _connection=None):
+        record("interactions.cancel_si")(number)
 
     @Command("interactions.select", command_type=CommandType.Live)
     def select_choice(choice_id: int = 0, _connection=None):

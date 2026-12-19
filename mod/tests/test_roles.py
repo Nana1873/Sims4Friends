@@ -579,6 +579,22 @@ class HostTest(HostCase):
         self.assertEqual(len(self.batches(2)), 1)
         self.assertEqual(len(self.batches(1)), 1)
 
+    def test_a_cancelled_entry_the_sim_has_no_more_is_removed_at_that_player(self):
+        # Seen with real players: the entry stayed with its X for good, the host knew nothing to cancel.
+        fake = self.fake
+        self.become_host()
+        for sim in fake.client.selectable_sims:
+            sim.queue = [types.SimpleNamespace(id=8099)]
+        self.link.take()
+        self.link.game(1, proto.CH_COMMAND, wire.encode_command(1, "interactions.cancel_si", ("8099", "154")))
+        fake.tick()
+        self.assertEqual(self.batches(1) + self.batches(2), [])   # the Sim has it: the game's cancel answers
+        self.link.game(1, proto.CH_COMMAND, wire.encode_command(2, "interactions.cancel_si", ("7893", "156")))
+        fake.tick()
+        got = [r for _seq, records in self.batches(1) for r in records]
+        self.assertEqual([(msg, data[:16]) for msg, data in got], [(25, b"remove 7893 from")])
+        self.assertEqual(self.batches(2), [])
+
     def test_stream_is_batched_filtered_and_sent_to_every_ready_peer(self):
         fake = self.fake
         self.become_host()

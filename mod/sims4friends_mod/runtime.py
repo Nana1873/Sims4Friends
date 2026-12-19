@@ -1230,6 +1230,18 @@ class HostCtl(object):
             except Exception:
                 log.exception("Host: objects for the buy mode of %s not described" % peer.name)
 
+    def _forget_gone(self, peer, args):
+        """A player cancels a queue entry its Sim has no more: its game shows one the host cannot
+        take away later, so it is taken away now, at that player alone."""
+        try:
+            number = int(args[0])
+            with self._only_to(peer.id, "gone entry"):
+                if self.rt.hooks.forget_interaction(peer.identity.sim_id, number):
+                    log.info("Host: %s cancels entry %d that Sim %s has no more: removed at that player" % (
+                        peer.name, number, peer.identity.sim_id))
+        except Exception:
+            log.exception("Host: entry cancelled by %s not looked up" % peer.name)
+
     def _resend_interface(self, peer):
         """Replaces what the player's game still shows from loading on its own."""
         try:
@@ -1408,6 +1420,8 @@ class HostCtl(object):
         text = command_text(name, args if dropped is None else place)
         log.info("Host: command of %s (Sim %s): %s" % (peer.name, peer.identity.sim_id, text))
         testchannel.tell(self.rt, "command", who=peer.name, text=text)
+        if name == "interactions.cancel_si":
+            self._forget_gone(peer, args)
         result = None
         try:
             with self._acting(peer, name):
@@ -2057,7 +2071,6 @@ def log_command(rt, prefix, name, args, joined=False):
     """One line per command, routine ones (ROUTINE_PREFIXES) only the first time
     and then counted (stats["routine_commands"], in the state line)."""
     text = args if joined else command_text(name, args)
-    testchannel.tell(rt, "command", who=prefix, text=text)
     if name.startswith(ROUTINE_PREFIXES):
         rt.stats["routine_commands"] += 1
         seen = rt.__dict__.setdefault("routine_seen", set())
@@ -2066,6 +2079,7 @@ def log_command(rt, prefix, name, args, joined=False):
             log.info("%s: %s (more of these only counted)" % (prefix, text))
         return
     log.info("%s: %s" % (prefix, text))
+    testchannel.tell(rt, "command", who=prefix, text=text)
 
 
 def command_text(name, args):

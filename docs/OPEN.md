@@ -70,7 +70,15 @@ In this order. After a test also change the table above, and the short list for 
   - After a joke told to his Sim while it did something else, “listen to joke” stayed until the next travel. Host and
     player recorded the same messages, and played into the game as player they leave nothing behind (Dec 19: the
     entry goes when its REMOVE comes). The player had clicked: he cancelled his Sim's own entry of the conversation,
-    and five seconds later an entry with the id of the TELLER's interaction, removed 13 s before.
+    and five seconds later an entry with the id of the TELLER's interaction, removed 13 s before. Played again
+    with the PLAYER's recording and that first click at its moment (the game sent the same `cancel_si`): five
+    seconds later and at the end no such entry either. So the stream plus the click do not make it. Not the same
+    as in the round: the recording stood for 27 s after the click, the mouse did not hover as his did, and the
+    client was fresh instead of ten minutes into a round.
+    Built instead (Dec 19): when a player cancels an entry its Sim has no more, the host sends that player the
+    game's remove message for it, so the click on the X takes it away. In the game with a simulated player the
+    message goes to that player alone, and an entry the Sim has is cancelled as before. Whether a real client then
+    drops the entry is open: it had already been sent one remove for this number.
   - A Sim of the household that was at work when the players arrived kept “at work” at the player after it had
     come home: the host emptied the queues only of Sims that are not hidden. Mended (Dec 19): hidden Sims too. With
     simulated players all six queues of the round's save are emptied (in the round three of five); a Sim at work at
@@ -135,7 +143,8 @@ In this order. After a test also change the table above, and the short list for 
      no longer show as new differences; the table is still wrong there.
    - Built on Dec 19. Ran in the game with simulated players: `get sims`, `do command`, the recording of what one
      player gets alone (`replay_host.py --player`), queues in the comparison (nine comparisons in 75 seconds of
-     Sims acting by themselves, no false alarm). Unit tests only: `get hooks`, `get events` (`… listen`).
+     Sims acting by themselves, no false alarm). `… listen` too (commands and messages with their receiver; routine commands are left out since). `get hooks`
+     answered, its answer was not read.
    - The queue comparison names an entry the player was sent and never told to remove while the host's Sim has it no
      more. It follows the messages, not the screen: “listen to joke” of Dec 18 (removal sent, the client kept it) it
      would not have named. Read over the player's recordings of Dec 18 the table keeps entries of Sims that went
